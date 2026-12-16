@@ -995,6 +995,18 @@ Subiu para **`ouroboros.bootstrap.replay`**, genérico:
   contrato 2 do import-linter ganhou o módulo.
 - O BulletHell passou a usar o da engine (cópia local removida) e confere o estado 1×/s; um
   cheat do dev mode durante a gravação aparece como `REPLAY (DESSINCRONIZOU)`.
-- **Atenção ao wheel:** o CI do BulletHell instala `wheels/ouroboros_engine-*.whl` (commit
-  05ad40a), que não tem este módulo. Depois de commitar a engine, rode
-  `BulletHell/tools/build_engine_wheel.ps1` e commite o wheel novo junto com o BulletHell.
+- ~~**Atenção ao wheel:** o CI do BulletHell instala `wheels/ouroboros_engine-*.whl`.~~ Resolvido em
+  2026-12-15: o BulletHell instala a engine pela tag (`requirements-engine.txt`), sem wheel.
+
+## Módulos sem jogo (2026-12-15)
+
+Nenhum dos oito jogos importa `ouroboros.tactics`, `ouroboros.cardgame`, `ouroboros.core.modifiers`,
+`ouroboros.core.projecao` ou `ouroboros.core.ascii`. Decisão: **todos ficam onde estão**, sem mover
+para um `ouroboros.contrib` (seriam ~900 linhas e avisos de obsoleto para nenhum cliente).
+- **Táticas e cartas: congelados.** Só recebem correção de bug e o que uma mudança do núcleo exigir;
+  nada de recurso novo até um jogo adotar. As demos (`games/tactics`, `games/card_game`) e os testes
+  continuam rodando.
+- **`ModifierStack`:** não está parado de verdade; o roguelite, as táticas e as cartas dependem dele.
+  Fica no núcleo.
+- **Projeções e ASCII:** são recentes (2026-11-25), têm a demo `ascii_knight` e o Ryoiki é candidato
+  a usar a `Projecao`. Ficam no núcleo, ativos.

@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from ouroboros.interfaces.audio_clock import IAudioClock
-from ouroboros.interfaces.audio_engine import IAudioEngine
+from ouroboros.interfaces.audio_engine import AudioMix, IAudioEngine
 from ouroboros.interfaces.null.null_audio_clock import NullAudioClock
 
 
@@ -26,6 +26,7 @@ class NullAudioEngine(IAudioEngine):
         self._loaded_sounds = {}
         self._registered_tones = {}
         self._track_volume = 1.0
+        self.mix = AudioMix()
 
     def load_track(self, track_id: str, file_path: str) -> None:
         self._loaded_tracks[track_id] = file_path
@@ -60,7 +61,25 @@ class NullAudioEngine(IAudioEngine):
             self._clock.set_playing(True)
 
     def play_one_shot(self, sound_id: str, volume: float = 1.0) -> None:
+        """Registra `(sound_id, volume pedido)`; o volume efetivo, com as categorias, sai de
+        `effective_volume`."""
         self._one_shots_played.append((sound_id, volume))
+
+    def set_volume(self, category: str, volume: float) -> None:
+        self.mix.set_volume(category, volume)
+
+    def get_volume(self, category: str) -> float:
+        return self.mix.volumes[AudioMix.check_category(category)]
+
+    def set_sound_category(self, sound_id: str, category: str) -> None:
+        self.mix.set_sound_category(sound_id, category)
+
+    def effective_volume(self, sound_id: str, volume: float = 1.0) -> float:
+        """O volume com que um backend real tocaria o som (para teste)."""
+        return volume * self.mix.sound_gain(sound_id)
+
+    def effective_track_volume(self) -> float:
+        return self._track_volume * self.mix.music_gain()
 
     def get_clock(self) -> IAudioClock:
         return self._clock

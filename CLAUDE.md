@@ -11,8 +11,10 @@ Ryoiki, TerrorPS1, Biogenia. Visão geral em [README.md](README.md); marcos e de
 
 ## Rodar / verificar
 ```bash
-pip install -e ".[dev]"            # [gl] para o 3D (moderngl)
-pytest                             # ~2 min; testes de GL pulam sem OpenGL
+pip install -e ".[dev,ritmo]"      # [ritmo]: librosa (analise offline); [gl]: o 3D (moderngl)
+pytest                             # ~1 min, sem os marcados `lento`; testes de GL pulam sem OpenGL
+pytest -m ""                       # tudo (~5 min): antes de commitar, e o que o CI roda
+python tools/bench.py              # benchmark fixo; compara com o JSON anterior em bench/
 ruff check .                       # regras fixadas em [tool.ruff] (E4/E7/E9/F)
 lint-imports --config tooling/import_linter_contracts.ini
 powershell -File tools/testar_jogos.ps1   # todos os jogos; antes de commitar mudança de comportamento
@@ -35,11 +37,17 @@ import-linter` e rode com `PYTHONPATH` apontando para ela (sem mexer no Python g
   `MundoColisao3D` com grade em x/z e movimento que desliza), **`projecao`** (`Projecao` de
   cima/3/4/isométrica, `FilaProfundidade`) e **`ascii`** (`TelaAscii`, `SpriteAscii`,
   `FiltroAscii`).
-- `interfaces/` — ABCs (renderer 2D, `renderer3d`, input, áudio), backends nulos e
-  **`malhas3d`** (construtores de malha para `IRenderer3D.criar_malha`).
+- `interfaces/` — ABCs (renderer 2D, `renderer3d`, input, áudio com volume por categoria em
+  `AudioMix`), backends nulos e **`malhas3d`** (construtores de malha para
+  `IRenderer3D.criar_malha`).
 - `adapters/` — pygame (com `ascii_pygame`: glifos em cache e o filtro ASCII) e `gl_backend`
   (ModernGL, OpenGL 3.3).
-- `bootstrap/` — composição, game loop, cenas, save atômico, **`replay`**.
+- `bootstrap/` — composição, game loop, cenas, save atômico, **`replay`** (com corte e
+  regravação), **`session_log`** (JSON Lines ao lado do save), **`live_data`** (JSON que
+  recarrega), **`bundle_check`** (`--conferir-pacote`; modelo em `tooling/modelo_pyinstaller.spec`)
+  e **`profile_overlay`** (o painel do `World.enable_profiling`).
+- `testing/` — `forbid_nondeterminism` e o plugin de pytest com a marca `deterministico`
+  (`World.step` sem relógio nem sorteio global). Ligado em `tests/conftest.py`.
 - `games/` — vertical slices, a vitrine de estilos (o 3D de CPU em `tres_d.py` ainda tem
   os construtores antigos) e o `ascii_knight` (demo de projeções e do modo ASCII).
 
@@ -50,10 +58,18 @@ engine é em inglês. O `terreno` e o `Relevo` dividem a célula pela mesma diag
 uma sem a outra.
 
 ## Versão e release
-`pyproject.toml` e `ouroboros/__init__.py` em **0.5.0**. Não suba a versão por conta própria:
-o que entrar sem release vai em "Ainda sem versão" no CHANGELOG. O BulletHell usa um wheel
-versionado em `BulletHell/wheels/` (CI sem o repo irmão): mudança que ele usa exige rebuild do
-wheel (`BulletHell/tools/build_engine_wheel.ps1`) depois do commit da engine.
+`pyproject.toml` e `ouroboros/__init__.py` em **0.6.0**. Não suba a versão por conta própria:
+o que entrar sem release vai em "Ainda sem versão" no CHANGELOG.
+
+Os oito jogos fixam a engine do mesmo jeito, por tag:
+`ouroboros-engine @ git+https://github.com/EzioMilanoX/OuroborosEngine.git@vX.Y.Z` no
+`pyproject.toml` (BulletHell e ImpureBloodline, sem pyproject, num `requirements-engine.txt`);
+em desenvolvimento, `-e ../OuroborosEngine` por cima. O `testar_jogos.ps1` mostra a tag de cada
+um e avisa quem está atrás. A cada release, suba a tag em todos. Jogo que precisa de algo ainda
+sem release fica no desenvolvimento editável até a tag sair.
+
+Antes de mexer na performance, rode `python tools/bench.py` (o número de antes) e depois de
+novo: ele compara com o JSON anterior da mesma máquina em `bench/`.
 
 ## Regras de trabalho
 - Mudança de comportamento compartilhado começa aqui, não no jogo; depois `testar_jogos.ps1`.

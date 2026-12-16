@@ -1,6 +1,6 @@
 [project]
 name = "ouroboros-engine"
-version = "0.5.0"
+version = "0.6.0"
 description = "Engine hibrida, orientada a dados e Zero-GC no gameplay, provada por Roguelite, Jogo Musical (pipeline de IA), Platformer, Turn-based Tactics e Card Game"
 requires-python = ">=3.11"
 license = "MPL-2.0"
@@ -8,10 +8,14 @@ license-files = ["LICENSE"]
 dependencies = [
     "numpy>=1.26",
     "pygame-ce>=2.5",
-    "librosa>=0.10",
 ]
 
 [project.optional-dependencies]
+# So a analise de audio offline (ouroboros.rhythm.offline) usa a librosa, que puxa scipy,
+# numba e scikit-learn: quem nao gera beatmap nao instala.
+ritmo = [
+    "librosa>=0.10",
+]
 gl = [
     "moderngl>=5.10",
 ]
@@ -29,6 +33,12 @@ include = ["ouroboros*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# O dia a dia roda sem os testes marcados `lento` (~4 min dos ~5); `pytest -m ""` roda tudo,
+# como o CI e antes de commitar.
+addopts = "-m 'not lento'"
+markers = [
+    "lento: teste que leva segundos (vitrine de estilos, forca bruta); fica fora do pytest do dia a dia",
+]
 
 # Regras fixadas: o ruff 0.16 ampliou o conjunto padrao (UP, I, RUF, B...) e o
 # `ruff check .` sem configuracao passou a acusar ~600 avisos de estilo num codigo
@@ -39,4 +49,18 @@ target-version = "py311"
 line-length = 125
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F"]
+# NPY002 e o banned-api (TID251) abaixo: o sorteio global (numpy.random.rand, random.random...)
+# que um replay nao reproduz. `random.Random(semente)` e `default_rng(semente)` passam.
+select = ["E4", "E7", "E9", "F", "NPY002", "TID251"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"random.random".msg = "sorteio global: use um random.Random(semente) da partida"
+"random.randint".msg = "sorteio global: use um random.Random(semente) da partida"
+"random.randrange".msg = "sorteio global: use um random.Random(semente) da partida"
+"random.choice".msg = "sorteio global: use um random.Random(semente) da partida"
+"random.choices".msg = "sorteio global: use um random.Random(semente) da partida"
+"random.shuffle".msg = "sorteio global: use um random.Random(semente) da partida"
+"random.sample".msg = "sorteio global: use um random.Random(semente) da partida"
+"random.uniform".msg = "sorteio global: use um random.Random(semente) da partida"
+"random.gauss".msg = "sorteio global: use um random.Random(semente) da partida"
+"random.seed".msg = "sorteio global: use um random.Random(semente) da partida"

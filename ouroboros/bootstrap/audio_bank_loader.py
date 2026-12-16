@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 from typing import Any, Dict, FrozenSet
 
-from ouroboros.interfaces.audio_engine import IAudioEngine
+from ouroboros.interfaces.audio_engine import AUDIO_CATEGORIES, IAudioEngine
 
 _VALID_TYPES = frozenset({"tone", "file"})
 _VALID_TONE_KINDS = frozenset({"square", "noise", "sweep", "zap"})
@@ -28,7 +28,9 @@ def load_audio_bank(audio_engine: IAudioEngine, bank_path: str) -> FrozenSet[str
     Cada definicao e `{"type": "tone", "kind": ..., "freq": ..., "duration": ...}`
     (som sintetizado via `IAudioEngine.register_tone`, sem asset nenhum) ou
     `{"type": "file", "path": ...}` (amostra pre-carregada via
-    `IAudioEngine.load_sound`).
+    `IAudioEngine.load_sound`). As duas aceitam `"category"` (`sfx`, o padrao, ou `ui`; ver
+    `AUDIO_CATEGORIES`), repassada a `IAudioEngine.set_sound_category` -- e o que separa o
+    volume de efeitos do de interface na tela de opcoes.
 
     Valida TODAS as entradas ANTES de registrar qualquer uma (mesmo
     idioma de `ArchetypeLoader.load_and_register_all`): um `type`
@@ -86,6 +88,13 @@ def load_audio_bank(audio_engine: IAudioEngine, bank_path: str) -> FrozenSet[str
                     f"entrada '{sound_id}' em {bank_path} (type=file) precisa de 'path'"
                 )
 
+        category = definition.get("category")
+        if category is not None and category not in AUDIO_CATEGORIES:
+            raise AudioBankDefinitionError(
+                f"entrada '{sound_id}' em {bank_path} tem category desconhecida '{category}' "
+                f"(validas: {list(AUDIO_CATEGORIES)})"
+            )
+
         parsed[sound_id] = definition
 
     # Somente apos validar TODAS as entradas e que o audio_engine e efetivamente mutado.
@@ -99,5 +108,7 @@ def load_audio_bank(audio_engine: IAudioEngine, bank_path: str) -> FrozenSet[str
             )
         else:
             audio_engine.load_sound(sound_id, definition["path"])
+        if "category" in definition:
+            audio_engine.set_sound_category(sound_id, definition["category"])
 
     return frozenset(parsed.keys())

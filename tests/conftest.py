@@ -203,3 +203,8 @@ def synthetic_wav_factory(tmp_path):
         return str(path)
 
     return _make
+
+
+# A marca `deterministico` (World.step sem relogio nem sorteio global), a mesma que os jogos
+# ligam no conftest deles.
+pytest_plugins = ["ouroboros.testing.pytest_plugin"]

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-import librosa
+from ouroboros.rhythm.offline._librosa import librosa
 
 
 @dataclass(frozen=True)

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-import librosa
+from ouroboros.rhythm.offline._librosa import librosa
 
 from ouroboros.rhythm.offline.audio_loader import LoadedAudio
 

@@ -29,12 +29,14 @@ def quadros():
     return {e: arte.gerar(e) for e in arte.ESTILOS}
 
 
+@pytest.mark.lento
 def test_cada_estilo_gera_todos_os_quadros_no_tamanho_da_tela(quadros):
     for estilo, qs in quadros.items():
         assert len(qs) == arte.QUADROS, estilo
         assert all(q.get_size() == (arte.LARGURA, arte.ALTURA) for q in qs), estilo
 
 
+@pytest.mark.lento
 def test_os_estilos_sao_diferentes_entre_si(quadros):
     medias = {e: pygame.transform.average_color(qs[0])[:3] for e, qs in quadros.items()}
     assert len(set(medias.values())) == len(arte.ESTILOS)
@@ -42,6 +44,7 @@ def test_os_estilos_sao_diferentes_entre_si(quadros):
     assert medias["neon"][0] < 60  # o escuro do neon
 
 
+@pytest.mark.lento
 def test_pixel_art_sai_em_blocos_nitidos(quadros):
     q = quadros["pixel"][0]
     for x in range(0, 60, 6):  # dentro de um bloco de 6x6 a cor nao muda
@@ -57,6 +60,7 @@ def test_o_golpe_tem_antecipacao_corte_pausa_e_volta():
     assert abs(volta - arte.pose_t(0.0)["ang_espada"]) < 0.05  # o laco fecha sem salto
 
 
+@pytest.mark.lento
 def test_o_cache_em_disco_so_repinta_quando_a_arte_muda(tmp_path, monkeypatch):
     from games.vitrine_estilos import composition
 
@@ -75,6 +79,7 @@ def test_o_cache_em_disco_so_repinta_quando_a_arte_muda(tmp_path, monkeypatch):
     assert chamadas == ["pixel", "pixel"]
 
 
+@pytest.mark.lento
 def test_a_vitrine_monta_troca_de_estilo_e_desenha(tmp_path):
     loop = build_game(EngineConfig.from_json(str(_CONFIG_PATH)), pasta=tmp_path)
     cena = loop.current_scene
@@ -101,6 +106,7 @@ def tons():
     return {e: biogenia.gerar(e) for e in biogenia.ESTILOS}
 
 
+@pytest.mark.lento
 def test_biogenia_cada_tom_gera_todos_os_quadros_e_sao_diferentes(tons):
     for estilo, qs in tons.items():
         assert len(qs) == arte.QUADROS, estilo
@@ -110,6 +116,7 @@ def test_biogenia_cada_tom_gera_todos_os_quadros_e_sao_diferentes(tons):
     assert sum(medias["bio_leve"]) > sum(medias["bio_silhueta"]) + 150  # o leve e claro; a silhueta, escura
 
 
+@pytest.mark.lento
 def test_biogenia_pixel_art_sai_em_blocos_nitidos(tons):
     q = tons["bio_pixel"][0]
     for x in range(0, 60, 6):
@@ -124,6 +131,7 @@ def test_biogenia_o_laco_fecha_e_o_rato_sobe_e_desce():
     assert biogenia.rato(0.9)["corpo"][1] > biogenia.SOLO  # la embaixo, no tunel
 
 
+@pytest.mark.lento
 def test_low_poly_e_3d_de_verdade_e_a_camera_passeia(quadros):
     from games.vitrine_estilos.tres_d import cena_lowpoly
     assert len(cena_lowpoly(0)) > 300  # malhas de triangulos
@@ -156,6 +164,7 @@ def test_z_buffer_o_mais_perto_ganha_em_qualquer_ordem():
         assert np.allclose(img[2, 2], (255, 0, 0))
 
 
+@pytest.mark.lento
 def test_terror_e_escuro_em_pixels_grandes_e_a_lanterna_varre(quadros):
     qs = quadros["terror"]
     assert pygame.transform.average_color(qs[0])[0] < 45  # quase tudo no escuro

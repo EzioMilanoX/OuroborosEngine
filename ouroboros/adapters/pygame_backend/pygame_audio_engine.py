@@ -10,7 +10,12 @@ import pygame
 
 from ouroboros.adapters.pygame_backend.pygame_audio_clock import PygameAudioClock
 from ouroboros.interfaces.audio_clock import IAudioClock
-from ouroboros.interfaces.audio_engine import IAudioEngine
+from ouroboros.interfaces.audio_engine import AudioMix, IAudioEngine
+
+
+CANAIS_PADRAO = 32
+"""Canais de efeito simultaneos. O pygame abre com 8: com muitos sons ao mesmo tempo, o nono
+corta um dos que estao tocando (ou nao toca)."""
 
 
 class PygameAudioEngine(IAudioEngine):
@@ -23,15 +28,19 @@ class PygameAudioEngine(IAudioEngine):
     nao recarregar o arquivo a cada disparo.
     """
 
-    def __init__(self) -> None:
-        """Cria o `PygameAudioClock` interno retornado por `get_clock()`."""
+    def __init__(self, canais: int = CANAIS_PADRAO) -> None:
+        """Cria o `PygameAudioClock` interno retornado por `get_clock()` e garante pelo menos
+        `canais` canais de efeito (nunca diminui: se o jogo ja abriu mais, ficam os dele)."""
         if not pygame.mixer.get_init():
             pygame.mixer.init()
+        if pygame.mixer.get_num_channels() < canais:
+            pygame.mixer.set_num_channels(canais)
         self._clock = PygameAudioClock()
         self._loaded_tracks = {}
         self._current_track_id = None
         self._sounds = {}
         self._track_volume = 1.0
+        self.mix = AudioMix()
 
     def load_track(self, track_id: str, file_path: str) -> None:
         self._loaded_tracks[track_id] = file_path
@@ -39,7 +48,7 @@ class PygameAudioEngine(IAudioEngine):
     def play_track(self, track_id: str, start_offset_seconds: float = 0.0, loop: bool = False) -> None:
         file_path = self._loaded_tracks[track_id]
         pygame.mixer.music.load(file_path)
-        pygame.mixer.music.set_volume(self._track_volume)  # carregar outra faixa pode resetar
+        pygame.mixer.music.set_volume(self._track_volume * self.mix.music_gain())  # carregar outra faixa pode resetar
         pygame.mixer.music.play(loops=-1 if loop else 0, start=start_offset_seconds)
         self._clock._set_start_offset(start_offset_seconds)
         self._clock._resume()  # limpa qualquer estado de pausa remanescente de uma reproducao anterior
@@ -62,7 +71,18 @@ class PygameAudioEngine(IAudioEngine):
 
     def set_track_volume(self, volume: float) -> None:
         self._track_volume = max(0.0, min(1.0, float(volume)))
-        pygame.mixer.music.set_volume(self._track_volume)
+        pygame.mixer.music.set_volume(self._track_volume * self.mix.music_gain())
+
+    def set_volume(self, category: str, volume: float) -> None:
+        self.mix.set_volume(category, volume)
+        if category in ("master", "music"):
+            pygame.mixer.music.set_volume(self._track_volume * self.mix.music_gain())
+
+    def get_volume(self, category: str) -> float:
+        return self.mix.volumes[AudioMix.check_category(category)]
+
+    def set_sound_category(self, sound_id: str, category: str) -> None:
+        self.mix.set_sound_category(sound_id, category)
 
     def load_sound(self, sound_id: str, file_path: str) -> None:
         self._sounds[sound_id] = pygame.mixer.Sound(file_path)
@@ -72,7 +92,7 @@ class PygameAudioEngine(IAudioEngine):
         if sound is None:
             sound = pygame.mixer.Sound(sound_id)
             self._sounds[sound_id] = sound
-        sound.set_volume(volume)
+        sound.set_volume(volume * self.mix.sound_gain(sound_id))
         sound.play()
 
     def play_spatial(self, sound_id: str, volume: float = 1.0, pan: float = 0.0) -> None:
@@ -81,6 +101,7 @@ class PygameAudioEngine(IAudioEngine):
             return
         canal = sound.play()
         if canal is not None:  # sem canal livre, o som so nao toca
+            volume *= self.mix.sound_gain(sound_id)
             pan = max(-1.0, min(1.0, pan))
             canal.set_volume(volume * min(1.0, 1.0 - pan), volume * min(1.0, 1.0 + pan))
 

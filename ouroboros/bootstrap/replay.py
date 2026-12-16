@@ -25,6 +25,10 @@ Pecas:
   quadros (`world_state_hash`, CRC32 das pools escolhidas) e, ao reproduzir, confere; o
   primeiro quadro diferente fica em `desync_frame`. Pega bug de determinismo (RNG global,
   ordem de dict, dt real vazando) no quadro em que acontece, nao minutos depois.
+* Cortar: `Replay.truncated(n)` (os n primeiros quadros), `Replay.window(a, b)` (mostrar so
+  de `a` a `b`) e `ReplayRecorder.resume_from(replay, n)` (regravar a partir do quadro n). Nao
+  ha foto do mundo: tocar a partir de `a` re-simula desde o quadro 0, e o jogo so nao mostra
+  os quadros antes de `start_frame` (`ReplayInputProvider.before_start()`).
 
 Fluxo, no jogo:
 
@@ -135,7 +139,8 @@ class Replay:
     def __init__(self, actions: Sequence[str], bits: np.ndarray, dts: np.ndarray, *, seed: int = 0,
                  game_version: str = "", meta: Optional[dict] = None, axis_names: Sequence[str] = (),
                  axes: Optional[np.ndarray] = None, cursor: Optional[np.ndarray] = None,
-                 hash_frames: Optional[np.ndarray] = None, hash_values: Optional[np.ndarray] = None) -> None:
+                 hash_frames: Optional[np.ndarray] = None, hash_values: Optional[np.ndarray] = None,
+                 start_frame: int = 0) -> None:
         self.mask = ActionMask(actions)
         self.bits = np.asarray(bits, dtype=np.uint64)
         self.dts = np.asarray(dts, dtype=np.float64)
@@ -153,6 +158,9 @@ class Replay:
         self.hash_values = np.zeros(0, np.uint32) if hash_values is None else np.asarray(hash_values, np.uint32)
         if self.hash_frames.shape != self.hash_values.shape:
             raise ReplayError("quadros e valores de hash com tamanhos diferentes")
+        self.start_frame = int(start_frame)
+        if not 0 <= self.start_frame <= n:
+            raise ReplayError(f"start_frame {self.start_frame} fora do replay (0..{n})")
 
     @property
     def actions(self) -> Tuple[str, ...]:
@@ -174,6 +182,32 @@ class Replay:
         """{quadro: hash} gravados."""
         return dict(zip(self.hash_frames.tolist(), self.hash_values.tolist()))
 
+    # ------------------------------------------------------------------ cortar
+    def truncated(self, end_frame: int) -> "Replay":
+        """Um replay novo com os quadros `[0, end_frame)` (limitado ao tamanho), os mesmos
+        metadados e so os hashes de antes do corte. E o "regravar daqui": toque o corte e
+        grave o resto (ou use `ReplayRecorder.resume_from`)."""
+        n = max(0, min(int(end_frame), self.frame_count))
+        manter = self.hash_frames < n
+        return Replay(self.actions, self.bits[:n].copy(), self.dts[:n].copy(), seed=self.seed,
+                      game_version=self.game_version, meta=self.meta, axis_names=self.axis_names,
+                      axes=self.axes[:n].copy() if self.axis_names else None,
+                      cursor=self.cursor[:n].copy() if self.cursor is not None else None,
+                      hash_frames=self.hash_frames[manter].copy(), hash_values=self.hash_values[manter].copy(),
+                      start_frame=min(self.start_frame, n))
+
+    def window(self, start_frame: int, end_frame: Optional[int] = None) -> "Replay":
+        """Um replay para MOSTRAR so os quadros `[start_frame, end_frame)` -- o "rever a
+        morte" (`replay.window(len(replay) - 300)`: os ultimos 5 s a 60 qps).
+
+        Sem foto do mundo, o estado no quadro `start_frame` so existe re-simulando desde o 0:
+        o replay devolvido guarda os quadros `[0, end_frame)` e marca `start_frame`; o jogo
+        roda os anteriores sem desenhar (`ReplayInputProvider.before_start()`)."""
+        fim = self.frame_count if end_frame is None else int(end_frame)
+        cortado = self.truncated(fim)
+        cortado.start_frame = max(0, min(int(start_frame), cortado.frame_count))
+        return cortado
+
     # ------------------------------------------------------------------ arquivo
     def to_dict(self) -> dict:
         d = {
@@ -181,6 +215,7 @@ class Replay:
             "game_version": self.game_version, "seed": self.seed, "meta": self.meta,
             "actions": list(self.actions), "axes": list(self.axis_names), "cursor": self.cursor is not None,
             "frames": self.frame_count, "hashes": len(self.hash_frames),
+            "start_frame": self.start_frame,
             "bits": _pack(self.bits), "dt": _pack(self.dts),
             "hash_frames": _pack(self.hash_frames), "hash_values": _pack(self.hash_values),
         }
@@ -210,6 +245,7 @@ class Replay:
                 cursor=_unpack(d["cursor_values"], "float64", (n, 2)) if d.get("cursor") else None,
                 hash_frames=_unpack(d.get("hash_frames", ""), "int64", (nh,)) if nh else None,
                 hash_values=_unpack(d.get("hash_values", ""), "uint32", (nh,)) if nh else None,
+                start_frame=int(d.get("start_frame", 0)),
             )
         except (KeyError, TypeError) as erro:
             raise ReplayError(f"replay incompleto: {erro}") from None
@@ -328,6 +364,37 @@ class ReplayRecorder:
         self._hv[self._nh] = state_hash & 0xFFFFFFFF
         self._nh += 1
 
+    def resume_from(self, replay: Replay, frame: Optional[int] = None) -> None:
+        """Comeca uma gravacao que ja tem os quadros `[0, frame)` de `replay` (todos, se
+        `frame` for `None`): semente, `meta` e hashes de antes do corte vem junto. O jogo
+        re-simula esse trecho tocando `ReplayInputProvider(self.replay())` e, quando ele
+        acabar, segue gravando ao vivo -- o eco que se regrava "a partir daqui".
+
+        O replay tem que ter as mesmas acoes, eixos e cursor desta gravacao."""
+        if replay.actions != self.mask.actions or replay.axis_names != self.axis_names:
+            raise ValueError("resume_from: o replay tem outras acoes ou eixos que esta gravacao")
+        if (replay.cursor is not None) != (self._cursor is not None):
+            raise ValueError("resume_from: um grava o cursor e o outro nao")
+        corte = replay.truncated(replay.frame_count if frame is None else frame)
+        n = corte.frame_count
+        while len(self._bits) < n:
+            self._crescer()
+        self._bits[:n] = corte.bits
+        self._dts[:n] = corte.dts
+        if self.axis_names:
+            self._axes[:n] = corte.axes
+        if self._cursor is not None:
+            self._cursor[:n] = corte.cursor
+        nh = len(corte.hash_frames)
+        if nh > len(self._hf):
+            self._hf = np.resize(self._hf, nh)
+            self._hv = np.resize(self._hv, nh)
+        self._hf[:nh] = corte.hash_frames
+        self._hv[:nh] = corte.hash_values
+        self._n, self._nh = n, nh
+        self.seed = corte.seed
+        self.meta = dict(corte.meta)
+
     def replay(self) -> Replay:
         """O que foi gravado ate agora, numa copia independente (a gravacao pode seguir)."""
         n, nh = self._n, self._nh
@@ -405,6 +472,11 @@ class ReplayInputProvider(IInputProvider):
     def has_more(self) -> bool:
         """O ultimo `poll()` caiu num quadro gravado?"""
         return 0 <= self._idx < self._n
+
+    def before_start(self) -> bool:
+        """O quadro atual vem antes do `start_frame` do replay (um `Replay.window`)? Entao o
+        jogo simula sem desenhar: e so o caminho ate o trecho que interessa."""
+        return self._idx < self.replay.start_frame
 
     def current_dt(self, default: float = DEFAULT_DT) -> float:
         """O dt gravado para o quadro atual (fora da gravacao: `default`)."""

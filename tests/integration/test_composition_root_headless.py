@@ -186,3 +186,4 @@ def test_engine_config_from_json_round_trips(tmp_path):
 
     assert config.window_width == 800
     assert config.entity_capacity == 4096
+    assert config.audio_channels == 32  # padrao: o pygame sozinho abriria 8

@@ -247,3 +247,79 @@ def test_gravar_quadro_nao_dispara_o_coletor():
     finally:
         gc.callbacks.remove(sonda)
     assert coletas == []
+
+
+# --------------------------------------------------------------------- cortar
+
+
+def test_truncated_guarda_o_comeco_e_os_hashes_de_antes():
+    rec, original = _gravar(frames=120, hash_every=10)
+    r = rec.replay()
+    c = r.truncated(55)
+    assert c.frame_count == 55 and c.seed == r.seed and c.meta == r.meta and c.game_version == r.game_version
+    assert np.array_equal(c.bits, r.bits[:55]) and np.array_equal(c.axes, r.axes[:55])
+    assert np.array_equal(c.cursor, r.cursor[:55])
+    assert sorted(c.hashes()) == [0, 10, 20, 30, 40, 50]
+    _, estados = _reproduzir(c)
+    assert estados == original[:55]
+    assert r.truncated(10_000).frame_count == 120 and r.truncated(-3).frame_count == 0
+    c.bits[0] = 99  # copia independente
+    assert r.bits[0] != 99
+
+
+def test_window_mostra_so_o_trecho_e_resimula_o_comeco(tmp_path):
+    rec, original = _gravar(frames=200)
+    w = rec.replay().window(150)
+    assert w.frame_count == 200 and w.start_frame == 150
+    assert w.save(tmp_path / "morte.json")
+    w2 = Replay.load(tmp_path / "morte.json")
+    assert w2.start_frame == 150
+    ri = ReplayInputProvider(w2)
+    mundo = _mundo(ri, w2.seed)
+    mostrados = []
+    while True:
+        ri.poll()
+        if not ri.has_more():
+            break
+        mundo.step(ri.current_dt())
+        if not ri.before_start():
+            mostrados.append(world_state_hash(mundo, ("corpo", "tiro")))
+    assert mostrados == original[150:]
+    assert rec.replay().window(20, 60).frame_count == 60
+    with pytest.raises(ReplayError):
+        Replay(ACOES, np.zeros(3, np.uint64), np.zeros(3), start_frame=4)
+
+
+def test_resume_from_regrava_a_partir_do_quadro():
+    rec, original = _gravar(frames=100, hash_every=10)
+    antigo = rec.replay()
+    novo = ReplayRecorder(ACOES, axes=("mira",), cursor=True, capacity=8, hash_every=10, game_version="1.2.3")
+    novo.resume_from(antigo, 40)
+    assert novo.frame_count == 40 and novo.seed == antigo.seed and novo.meta == antigo.meta
+    prefixo = novo.replay()
+    assert sorted(prefixo.hashes()) == [0, 10, 20, 30]
+    # re-simula o prefixo e segue gravando ao vivo, com outra entrada
+    ri = ReplayInputProvider(prefixo)
+    mundo = _mundo(ri, prefixo.seed)
+    for _ in range(40):
+        ri.poll()
+        mundo.step(ri.current_dt())
+    assert world_state_hash(mundo, ("corpo", "tiro")) == original[39]
+    vivo = NullInputProvider()
+    mundo.systems[0].inp = vivo
+    for f in range(40, 70):
+        vivo.set_action_held("pular", True)
+        vivo.poll()
+        novo.record(vivo, 1 / 60)
+        mundo.step(1 / 60)
+    final = novo.replay()
+    assert final.frame_count == 70 and np.array_equal(final.bits[:40], antigo.bits[:40])
+    assert final.bits[60] == ActionMask(ACOES).bit("pular")
+
+
+def test_resume_from_recusa_outro_formato():
+    rec, _ = _gravar(frames=10)
+    with pytest.raises(ValueError):
+        ReplayRecorder(("outra",), axes=("mira",), cursor=True).resume_from(rec.replay(), 5)
+    with pytest.raises(ValueError):
+        ReplayRecorder(ACOES, axes=("mira",), cursor=False).resume_from(rec.replay(), 5)
