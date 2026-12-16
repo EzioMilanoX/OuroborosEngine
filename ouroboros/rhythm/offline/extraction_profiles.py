@@ -151,7 +151,7 @@ def _mel_onset_envelope(
 ):
     """Envelope de onset sobre um mel-espectrograma limitado a
     [fmin, fmax] -- o filtro de banda que decide O QUE cada perfil ouve."""
-    import librosa
+    from ouroboros.rhythm.offline._librosa import librosa
 
     mel_spectrogram = librosa.feature.melspectrogram(
         y=samples, sr=sample_rate, hop_length=hop_length,
@@ -178,7 +178,7 @@ def extract_groove_layer(
 ) -> ExtractionLayer:
     """PERFIL "groove": HPSS percussivo + mel grave + PLP + threshold.
     Foco em estabilidade de tempo (bumbo/caixa)."""
-    import librosa
+    from ouroboros.rhythm.offline._librosa import librosa
 
     samples = np.asarray(audio.samples, dtype=np.float32)
     _, y_percussive = librosa.effects.hpss(samples)
@@ -223,7 +223,7 @@ def extract_vocal_shred_layer(
     agressivo (sem backtrack, delta baixo, intervalo minimo curto).
     SEM PLP: a melodia sincopada dita as notas -- pulsos vazios
     sinalizam ao mapeador para NAO quantizar esta camada."""
-    import librosa
+    from ouroboros.rhythm.offline._librosa import librosa
 
     samples = np.asarray(audio.samples, dtype=np.float32)
     y_harmonic, y_percussive = librosa.effects.hpss(samples)

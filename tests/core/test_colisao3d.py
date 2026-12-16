@@ -75,6 +75,7 @@ def _dist_ponto_aabb(p, caixa: AABB) -> float:
     return float(np.linalg.norm(p - q))
 
 
+@pytest.mark.lento
 def test_capsula_contra_caixa_bate_com_a_forca_bruta():
     """O ponto do eixo mais perto da caixa (projecoes alternadas) contra 2000 amostras."""
     rng = np.random.default_rng(7)

@@ -142,6 +142,6 @@ class CompositionRoot:
         input_provider = PygameInputProvider()
         input_provider.load_bindings(self._config.input_bindings_path)
 
-        audio_engine = PygameAudioEngine()
+        audio_engine = PygameAudioEngine(canais=self._config.audio_channels)
 
         return GameLoop(world, renderer, input_provider, audio_engine)

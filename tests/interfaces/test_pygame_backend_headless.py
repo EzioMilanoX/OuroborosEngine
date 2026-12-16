@@ -274,6 +274,20 @@ def pygame_audio_engine():
     pygame.mixer.quit()
 
 
+def test_pygame_audio_engine_abre_32_canais_de_efeito(pygame_audio_engine):
+    assert pygame.mixer.get_num_channels() >= 32
+
+
+def test_pygame_audio_engine_nao_diminui_os_canais_que_o_jogo_abriu():
+    pygame.mixer.init()
+    pygame.mixer.set_num_channels(64)
+    try:
+        PygameAudioEngine(canais=32)
+        assert pygame.mixer.get_num_channels() == 64
+    finally:
+        pygame.mixer.quit()
+
+
 def test_pygame_audio_engine_is_a_real_iaudioengine(pygame_audio_engine):
     assert isinstance(pygame_audio_engine, IAudioEngine)
     clock = pygame_audio_engine.get_clock()

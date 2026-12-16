@@ -5,6 +5,7 @@
 """Registry central: orquestra MemoryManager, Systems e arquetipos data-driven."""
 from __future__ import annotations
 
+from time import perf_counter_ns as _relogio_ns  # ligado na importacao: o guarda de determinismo nao o troca
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -12,6 +13,7 @@ import numpy as np
 from ouroboros.core.memory.component_pool import ComponentPool
 from ouroboros.core.memory.handles import PackedEntityId, unpack_generation, unpack_index
 from ouroboros.core.memory.memory_manager import MemoryManager
+from ouroboros.core.profiler import SystemProfiler
 from ouroboros.core.systems.base_system import ISystem
 
 
@@ -59,10 +61,27 @@ class World:
         self._pending_destroy_indices = np.zeros(max_structural_commands, dtype=np.int64)
         self._pending_destroy_generations = np.zeros(max_structural_commands, dtype=np.uint32)
         self._pending_destroy_count = 0
+        self._profiler: Optional[SystemProfiler] = None
 
     def register_system(self, system: ISystem) -> None:
         """Adiciona `system` ao final da lista de execucao. So deve ser chamado durante a composicao."""
         self._systems.append(system)
+        if self._profiler is not None:
+            self._profiler.add_system(type(system).__name__)
+
+    def enable_profiling(self, frames: int = 120) -> SystemProfiler:
+        """Liga a medicao por sistema (modo de desenvolvedor) e devolve o `SystemProfiler`
+        onde ela cai. Ligar de novo recomeca do zero."""
+        self._profiler = SystemProfiler([type(s).__name__ for s in self._systems], frames)
+        return self._profiler
+
+    def disable_profiling(self) -> None:
+        self._profiler = None
+
+    @property
+    def profiler(self) -> Optional[SystemProfiler]:
+        """O perfil ligado, ou `None`."""
+        return self._profiler
 
     @property
     def systems(self) -> Tuple[ISystem, ...]:
@@ -161,9 +180,24 @@ class World:
         exatamente uma vez. Este e o UNICO ponto de entrada do loop de
         gameplay por frame.
         """
-        for system in self._systems:
-            system.update(self, delta_time)
+        perfil = self._profiler
+        if perfil is None:
+            for system in self._systems:
+                system.update(self, delta_time)
+            self.flush()
+            return
+        coluna = perfil.frame_count % perfil.frames
+        amostras = perfil.samples_ns
+        inicio = antes = _relogio_ns()
+        sistemas = self._systems
+        for k in range(len(sistemas)):  # sem enumerate: nenhuma tupla por sistema
+            sistemas[k].update(self, delta_time)
+            agora = _relogio_ns()
+            amostras[k, coluna] = agora - antes
+            antes = agora
         self.flush()
+        perfil.frame_ns[coluna] = _relogio_ns() - inicio
+        perfil.frame_count += 1
 
     def flush(self) -> None:
         """

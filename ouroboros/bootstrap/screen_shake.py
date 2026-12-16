@@ -31,7 +31,7 @@ class ScreenShake:
     """
 
     def __init__(self, rng: Optional[Callable[[], float]] = None) -> None:
-        self._rng = rng if rng is not None else (lambda: random.uniform(-1.0, 1.0))
+        self._rng = rng if rng is not None else (lambda: random.uniform(-1.0, 1.0))  # noqa: TID251 -- so enfeite visual; replay passa `rng`
         self._intensity = 0.0
         self._duration_seconds = 0.0
         self._remaining_seconds = 0.0

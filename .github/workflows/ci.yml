@@ -16,11 +16,12 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Instalar dependencias (incl. dev)
-        run: pip install -e ".[dev]"
+      - name: Instalar dependencias (incl. dev e a librosa do extra ritmo)
+        run: pip install -e ".[dev,ritmo]"
 
+      # -m "": tambem os marcados `lento`, que o pytest do dia a dia pula
       - name: Rodar suite de testes
-        run: pytest tests/ -q
+        run: pytest tests/ -q -m ""
 
       - name: Verificar contratos de camadas (import-linter)
         run: lint-imports --config tooling/import_linter_contracts.ini

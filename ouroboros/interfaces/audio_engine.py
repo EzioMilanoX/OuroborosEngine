@@ -6,8 +6,43 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from typing import Dict
 
 from ouroboros.interfaces.audio_clock import IAudioClock
+
+AUDIO_CATEGORIES = ("master", "music", "sfx", "ui")
+"""Categorias de volume: `master` multiplica todas; `music` vale para a faixa; todo som e
+`sfx` ate o banco (ou `set_sound_category`) dizer que e `ui`."""
+DEFAULT_SOUND_CATEGORY = "sfx"
+
+
+class AudioMix:
+    """Os volumes por categoria e a categoria de cada som -- a conta que todo backend faz
+    igual, separada para nao repetir. Sem pygame: so numeros."""
+
+    def __init__(self) -> None:
+        self.volumes: Dict[str, float] = {c: 1.0 for c in AUDIO_CATEGORIES}
+        self.sound_categories: Dict[str, str] = {}
+
+    @staticmethod
+    def check_category(category: str) -> str:
+        if category not in AUDIO_CATEGORIES:
+            raise ValueError(f"categoria de audio desconhecida {category!r} (validas: {list(AUDIO_CATEGORIES)})")
+        return category
+
+    def set_volume(self, category: str, volume: float) -> None:
+        self.volumes[self.check_category(category)] = max(0.0, min(1.0, float(volume)))
+
+    def set_sound_category(self, sound_id: str, category: str) -> None:
+        self.sound_categories[sound_id] = self.check_category(category)
+
+    def sound_gain(self, sound_id: str) -> float:
+        """Quanto o som toca: geral x categoria dele."""
+        v = self.volumes
+        return v["master"] * v[self.sound_categories.get(sound_id, DEFAULT_SOUND_CATEGORY)]
+
+    def music_gain(self) -> float:
+        return self.volumes["master"] * self.volumes["music"]
 
 
 class IAudioEngine(ABC):
@@ -82,6 +117,25 @@ class IAudioEngine(ABC):
         """Volume da faixa musical, de 0.0 (mudo) a 1.0 (cheio); vale para a
         faixa atual e para as proximas `play_track`. Valores fora do intervalo
         sao limitados. Default: no-op."""
+
+    # ------------------------------------------------------------------
+    # Volume por categoria (tela de opcoes): NAO-abstrato. `master`, `music`,
+    # `sfx` e `ui` (`AUDIO_CATEGORIES`), multiplicados: o som toca com
+    # volume do disparo x categoria x geral; a faixa com
+    # `set_track_volume` x `music` x `master`.
+    # ------------------------------------------------------------------
+
+    def set_volume(self, category: str, volume: float) -> None:
+        """Volume de uma categoria, de 0.0 a 1.0 (limitado); `ValueError` para categoria
+        desconhecida. Vale para a faixa atual e para os proximos disparos. Default: no-op."""
+
+    def get_volume(self, category: str) -> float:
+        """O volume guardado da categoria. Default: 1.0."""
+        return 1.0
+
+    def set_sound_category(self, sound_id: str, category: str) -> None:
+        """Em que categoria um som toca (sem isto, `sfx`). O banco JSON chama com o campo
+        `"category"`. Default: no-op."""
 
     # ------------------------------------------------------------------
     # SFX procedural (ROADMAP M4): metodo NAO-abstrato com default no-op —

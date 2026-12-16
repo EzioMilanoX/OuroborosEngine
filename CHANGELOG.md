@@ -3,6 +3,103 @@
 O que mudou na engine, do ponto de vista de quem escreve um jogo sobre ela. O porquê
 de cada marco e os detalhes técnicos ficam no [ROADMAP.md](ROADMAP.md).
 
+## 0.6.0 (2026-12-16)
+
+### Mudou: a librosa é opcional (extra `[ritmo]`)
+
+- As dependências obrigatórias agora são só `numpy` e `pygame-ce`. A librosa (que traz scipy,
+  numba e scikit-learn) só é usada pela análise de áudio offline (`ouroboros.rhythm.offline`)
+  e foi para o extra `ritmo`: `pip install "ouroboros-engine[ritmo]"`. Sem ela, importar a
+  análise offline dá um `ImportError` que diz como instalar; o jogo de ritmo em tempo real
+  (`ouroboros.rhythm.runtime`) nunca precisou dela.
+- **Quem gera beatmap** (Hertz & Beats) precisa pedir o extra ao fixar a engine.
+
+### Mudou: o mixer abre com 32 canais de efeito
+
+- `PygameAudioEngine(canais=32)` garante pelo menos 32 canais (o pygame abre com 8, e o nono
+  som simultâneo cortava um dos outros). Nunca diminui: se o jogo já abriu mais, ficam os
+  dele. Pelo JSON da configuração: `"audio_channels": 48` (`EngineConfig.audio_channels`).
+
+### Novo: benchmark fixo (`tools/bench.py`)
+
+- Sete cenas sem janela: 5 mil balas 2D (opacas e translúcidas), `World.step` com 10 mil
+  entidades (com e sem a colisão 2D), o filtro ASCII em 960×540, mil movimentos de cápsula e
+  uma floresta de ~88 mil triângulos na ModernGL. Mediana, p95, p99 e quantas vezes o coletor
+  de lixo rodou; um JSON por versão e sistema em `bench/`, comparado com o anterior (aponta o
+  que ficou mais de 15% mais lento). Só compare medições da mesma máquina.
+
+### Novo: cortar o replay
+
+- `Replay.truncated(n)`: os `n` primeiros quadros, com os mesmos metadados e os hashes de antes
+  do corte. `Replay.window(a, b=None)`: para mostrar só de `a` a `b` (o "rever a morte":
+  `replay.window(len(replay) - 300)`). Sem foto do mundo, o trecho re-simula desde o quadro 0:
+  o jogo roda sem desenhar enquanto `ReplayInputProvider.before_start()` for verdadeiro.
+  `start_frame` vai no arquivo; um leitor antigo o ignora e mostra tudo.
+- `ReplayRecorder.resume_from(replay, n)`: a gravação começa com os `n` primeiros quadros de
+  outro replay (semente, `meta` e hashes junto). O jogo toca esse trecho e segue gravando ao
+  vivo: o "regravar a partir daqui" do Penumbra.
+
+### Novo: perfil por sistema
+
+- `world.enable_profiling(frames=120)` devolve um `SystemProfiler`: cada `world.step` mede
+  cada sistema com `perf_counter_ns` num anel fixo, sem acionar o coletor. `stats()` dá média
+  e pior em ms por sistema, `total()` o passo inteiro. `disable_profiling()` desliga.
+- `ProfileOverlay(perfil)` (`ouroboros.bootstrap.profile_overlay`): o painel, numa tecla de
+  desenvolvedor (`toggle()`), com uma barra por sistema contra os 16,6 ms do quadro. Refaz o
+  texto 4 vezes por segundo.
+
+### Novo: volume por categoria
+
+- `IAudioEngine.set_volume(categoria, v)`, `get_volume` e `set_sound_category(som, categoria)`,
+  com as categorias `master`, `music`, `sfx` e `ui` (`AUDIO_CATEGORIES`). Multiplicam: o som
+  toca com volume do disparo × categoria × geral; a faixa com `set_track_volume` × `music` ×
+  `master`. Todo som é `sfx` até dizer outra coisa. Métodos não abstratos: backend antigo
+  continua válido.
+- No banco de SFX (JSON), `"category": "ui"` numa entrada. Categoria desconhecida é erro na
+  carga, antes de registrar qualquer som.
+
+### Novo: registro de sessão (`ouroboros.bootstrap.session_log`)
+
+- `SessionLog(caminho, game_version=)`: eventos em JSON Lines, ao lado do save
+  (`default_save_path("Jogo", "sessao.jsonl")`). `event(tipo, **campos)` só guarda; `flush()`
+  grava (no fim da fase, ao sair); `critical(...)` grava na hora; `close()` fecha com a
+  duração. Como o `SaveFile`, nunca levanta: o que não grava conta em `lost_lines`. Passou de
+  5 MB, o arquivo antigo vira `.1.jsonl`. `read_session_log` lê de volta.
+
+### Novo: JSON que recarrega com o jogo aberto (`ouroboros.bootstrap.live_data`)
+
+- `LiveData().watch(caminho, callback)` e `update(dt)` a cada quadro: a cada 0,5 s confere o
+  `st_mtime_ns` e, se mudou, chama o callback com o JSON novo. Arquivo sumindo ou vazio no
+  meio de um salvamento, ou com erro de digitação (fica em `errors`), não derruba nada:
+  tenta de novo na próxima conferência. Só para o modo de desenvolvedor.
+
+### Novo: conferir o pacote (`ouroboros.bootstrap.bundle_check`)
+
+- Uma lista de padrões (`"data/beatmaps/*.json"`) gera os `datas` do PyInstaller
+  (`bundle_datas`) e o `bundle_manifest.json` com a lista exata (`write_bundle_manifest`).
+  Padrão que não acha arquivo para o build.
+- `check_bundle_if_asked(recursos)` no começo do `main`: com `--conferir-pacote`, o
+  executável confere o manifesto, imprime o que falta e sai com 1 (0 se está tudo lá).
+- Modelo de `.spec` em `tooling/modelo_pyinstaller.spec`.
+
+### Novo: determinismo vigiado (`ouroboros.testing`)
+
+- `forbid_nondeterminism()`: enquanto dura, o relógio (`time.time`, `perf_counter`,
+  `monotonic`...), o `random` global, o `numpy.random` global e `default_rng()` sem semente
+  levantam `NondeterminismError`. Geradores com semente passam.
+- Plugin de pytest: `pytest_plugins = ["ouroboros.testing.pytest_plugin"]` no `conftest.py` da
+  raiz e `@pytest.mark.deterministico` no teste; cada `World.step` roda vigiado, o resto do
+  teste não.
+- No ruff da engine, `NPY002` e uma lista de `banned-api` pegam o sorteio global no código.
+  O `S311` ficou de fora porque também acusa `random.Random(semente)`. Os jogos podem copiar
+  o bloco `[tool.ruff.lint]` do `pyproject.toml`.
+
+### Testes
+
+- Os testes que levam segundos (a vitrine de estilos e a força bruta da colisão 3D, ~4 dos
+  ~5 minutos) estão marcados `lento` e ficam fora do `pytest` do dia a dia; `pytest -m ""`
+  roda tudo, como o CI.
+
 ## 0.5.0 (2026-11-26)
 
 ### Novo: projeções de câmera (`ouroboros.core.projecao`) — M20

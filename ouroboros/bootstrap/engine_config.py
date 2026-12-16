@@ -32,6 +32,9 @@ class EngineConfig:
     # padrao e um objeto escolhe os campos de `FiltroAscii` (ex.: `{"tamanho_fonte": 10}`).
     # Ausente/false: desligado (como sempre foi).
     ascii_filter: Optional[FiltroAscii] = None
+    # Canais de efeito simultaneos do mixer (no JSON, `"audio_channels": 48`). O pygame abre
+    # com 8; a engine pede 32 para um nono som nao cortar os outros.
+    audio_channels: int = 32
 
     @staticmethod
     def from_json(config_path: str) -> "EngineConfig":
@@ -47,6 +50,7 @@ class EngineConfig:
             input_bindings_path=raw["input_bindings_path"],
             renderer=raw.get("renderer", "pygame"),
             ascii_filter=_filtro_ascii(raw.get("ascii_filter")),
+            audio_channels=int(raw.get("audio_channels", 32)),
         )
 
 

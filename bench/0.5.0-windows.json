@@ -1,0 +1,71 @@
+{
+ "versao": "0.5.0",
+ "data": "2026-12-15",
+ "sistema": "windows",
+ "ambiente": {
+  "python": "3.14.0",
+  "numpy": "2.4.4",
+  "pygame": "2.5.7",
+  "processador": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "moderngl": "5.13.0"
+ },
+ "cenas": {
+  "balas": {
+   "mediana_us": 7087.2,
+   "p95_us": 7895.7,
+   "p99_us": 10507.9,
+   "medidas": 200,
+   "coletas_gc": 0,
+   "descricao": "5 mil balas 2D opacas (draw_batch, pygame)"
+  },
+  "balas_translucidas": {
+   "mediana_us": 11277.8,
+   "p95_us": 12163.5,
+   "p99_us": 14383.8,
+   "medidas": 100,
+   "coletas_gc": 0,
+   "descricao": "5 mil balas 2D com alfa 128 (draw_batch, pygame)"
+  },
+  "mundo": {
+   "mediana_us": 90.5,
+   "p95_us": 121.6,
+   "p99_us": 172.9,
+   "medidas": 300,
+   "coletas_gc": 0,
+   "descricao": "World.step com 10 mil entidades (fisica e gravidade)"
+  },
+  "colisao_2d": {
+   "mediana_us": 29223.6,
+   "p95_us": 31506.8,
+   "p99_us": 36299.5,
+   "medidas": 100,
+   "coletas_gc": 0,
+   "descricao": "World.step com 10 mil entidades e colisao 2D com grade"
+  },
+  "ascii": {
+   "mediana_us": 2969.3,
+   "p95_us": 5222.3,
+   "p99_us": 5700.6,
+   "medidas": 150,
+   "coletas_gc": 751,
+   "descricao": "filtro ASCII na tela inteira, 960x540 (pygame)"
+  },
+  "capsula": {
+   "mediana_us": 15102.2,
+   "p95_us": 16294.6,
+   "p99_us": 17718.8,
+   "medidas": 100,
+   "coletas_gc": 0,
+   "descricao": "mil movimentos de capsula com relevo e 400 caixas"
+  },
+  "floresta": {
+   "mediana_us": 3006.4,
+   "p95_us": 3542.8,
+   "p99_us": 4004.1,
+   "medidas": 300,
+   "coletas_gc": 0,
+   "descricao": "floresta de ~88 mil triangulos, 960x540 (ModernGL sem janela)",
+   "triangulos": 87984
+  }
+ }
+}

@@ -12,7 +12,7 @@ grid/pathfinding/turno, e um modelo de dados sem ECS.
   (`DungeonGenerator`/`StrictRandom`, seed determinístico), inimigos que
   perseguem o jogador, arma inicial com cooldown, dano por colisao,
   camera seguindo o jogador. Rodar com `python -m games.roguelite.main`.
-- **Jogo Musical** (`games/rhythm_game/`) — pipeline offline de IA (`librosa`)
+- **Jogo Musical** (`games/rhythm_game/`) — pipeline offline de IA (`librosa`, extra `[ritmo]`)
   que extrai BPM/onsets de um audio e gera um `beatmap.json` estatico
   (inclusive multi-camada via Perfis de Extracao, tag `"layer"`), consumido
   em runtime por um `RhythmSpawnerSystem` sincronizado a um `IAudioClock`
@@ -29,11 +29,13 @@ grid/pathfinding/turno, e um modelo de dados sem ECS.
 - **Turn-based Tactics** (`games/tactics/`) — batalha em grade
   (`ouroboros.tactics`: `BattlefieldGrid`, A*/alcancaveis/linha de visao,
   `TurnQueue` por iniciativa), 2 unidades por time, mover/atacar/IA
-  trivial. Rodar com `python -m games.tactics.main`.
+  trivial. Rodar com `python -m games.tactics.main`. **Congelado:** nenhum jogo usa;
+  so recebe correcao ate um jogo adotar.
 - **Card Game** (`games/card_game/`) — baralho hardcoded (`ouroboros.cardgame`:
   `CardLoader`/`Zone`/vocabulario de efeitos, sem ECS), turno
   compra→principal→combate→fim, jogador vs. oponente estatico. Rodar com
-  `python -m games.card_game.main`.
+  `python -m games.card_game.main`. **Congelado:** nenhum jogo usa; so recebe correcao
+  ate um jogo adotar.
 - **Vitrine de estilos** (`games/vitrine_estilos/`) — a mesma cena (um espadachim sob a
   lua, ao lado de um torii, dando um corte) em ilustracao cel-shading, pixel art,
   tinta/sumi-e, flat com luz e low poly 3D, pintada ao abrir e mostrada com `draw_ui_image` (M18).
@@ -104,10 +106,13 @@ campos de `FiltroAscii`, ex.: `{"tamanho_fonte": 10, "area": [0, 0, 960, 500]}`)
 | 4 — Pipeline de IA (Jogo Musical) | `ouroboros.rhythm` + `games.rhythm_game` | vertical slice jogavel |
 | 5 — Testes Headless | `tests/` | suite completa, roda em CI |
 | 6 — Platformer (colisao de tiles) | `ouroboros.core.grid2d` + `games.platformer` | vertical slice jogavel |
-| 7 — Turn-based Tactics (grid/pathfinding/turno) | `ouroboros.tactics` + `games.tactics` | vertical slice jogavel |
-| 8 — Card Game (cartas/zonas/efeitos, sem ECS) | `ouroboros.cardgame` + `games.card_game` | vertical slice jogavel |
+| 7 — Turn-based Tactics (grid/pathfinding/turno) | `ouroboros.tactics` + `games.tactics` | vertical slice jogavel; congelado (nenhum jogo usa) |
+| 8 — Card Game (cartas/zonas/efeitos, sem ECS) | `ouroboros.cardgame` + `games.card_game` | vertical slice jogavel; congelado (nenhum jogo usa) |
 | 9 — 3D (render GL, colisao, malhas) | `interfaces.renderer3d` + `adapters.gl_backend` + `core.colisao3d` + `interfaces.malhas3d` | usado por TerrorPS1 e Biogenia (render); colisao/malhas prontas, sem consumidor ainda |
-| — Replay (entradas por quadro, arquivo, dessincronizacao) | `bootstrap.replay` | usado pelo BulletHell |
+| — Replay (entradas por quadro, arquivo, dessincronizacao, corte e regravacao) | `bootstrap.replay` | usado pelo BulletHell e pelo Penumbra |
+| — Ferramentas de jogo (registro de sessao, JSON que recarrega, conferir o pacote, painel de perfil) | `bootstrap.session_log`, `bootstrap.live_data`, `bootstrap.bundle_check`, `bootstrap.profile_overlay` | prontas, sem jogo usando ainda |
+| — Perfil por sistema | `core.profiler` + `World.enable_profiling` | pronto, sem jogo usando ainda |
+| — Determinismo vigiado (plugin de pytest) | `ouroboros.testing` | usado pelos testes da engine |
 
 ## Status
 
@@ -139,10 +144,16 @@ item planejado restante -- detalhes completos em `ROADMAP.md`.
 ## Rodando localmente
 
 ```
-pip install -e ".[dev]"
-pytest tests/ -q
+pip install -e ".[dev]"            # [ritmo] para a analise de audio offline (librosa), [gl] para o 3D
+pytest tests/ -q                   # sem os testes marcados `lento`; `pytest -m ""` roda tudo
 lint-imports --config tooling/import_linter_contracts.ini
+python tools/bench.py              # benchmark fixo; grava bench/<versao>-<sistema>.json
 ```
+
+Um jogo fixa a engine por tag, sempre do mesmo jeito:
+`ouroboros-engine @ git+https://github.com/EzioMilanoX/OuroborosEngine.git@vX.Y.Z` (com
+`[ritmo]` se gerar beatmap, `[gl]` se usar o 3D). Em desenvolvimento, `pip install -e
+../OuroborosEngine` por cima.
 
 ## Licenca
 
