@@ -1010,3 +1010,33 @@ para um `ouroboros.contrib` (seriam ~900 linhas e avisos de obsoleto para nenhum
   Fica no núcleo.
 - **Projeções e ASCII:** são recentes (2026-11-25), têm a demo `ascii_knight` e o Ryoiki é candidato
   a usar a `Projecao`. Ficam no núcleo, ativos.
+
+## Passo fixo e hash por recorte (2026-12-22)
+
+Fase 2 do plano de brainstorm (Claude + Gemini). Os dois nasceram do Penumbra, que fazia os
+dois em casa na fita do eco (`penumbra/tape.py`).
+- **Passo fixo:** `GameLoop(..., fixed_dt=1/120)`, `set_fixed_step(...)` ou `"fixed_dt"` no JSON
+  da configuração. O tempo real do quadro vai para um `FixedStep` (acumulador puro, sem relógio,
+  reaproveitável dentro de uma cena) e a cena do topo recebe `update(world, fixed_dt)` quantas
+  vezes couber, com um desenho por quadro; `GameLoop.alpha` (0 a 1; 1.0 no passo variável) é a
+  fração de passo para interpolar o desenho. Tetos contra a espiral da máquina lenta (ressalva
+  do Gemini): o acumulador para em 0,25 s (`MAX_ACCUMULATED_SECONDS`, o excesso é descartado e
+  contado em `dropped_seconds`) e um quadro roda no máximo `max_steps_per_frame` passos (padrão:
+  os que cabem em 0,1 s, o mesmo `MAX_DELTA_TIME_SECONDS` do passo variável); o que não coube
+  fica para os quadros seguintes, ainda sob o teto do acumulador.
+- **`poll()` por passo, não por quadro.** Foi a decisão que fecha o resto: "apertou" vale num
+  passo só (com um `poll` por quadro, um quadro de dois passos via o aperto duas vezes), e o
+  `ReplayInputProvider` anda um quadro gravado por passo, então um replay gravado a 144 Hz toca
+  igual a 30 Hz. Quadro sem passo não faz `poll`: a entrada espera o próximo passo em vez de se
+  perder.
+- **O padrão não mudou:** sem `fixed_dt`, `run()` é o mesmo código de antes (um `poll`, um
+  `update` com o tempo real limitado a 0,1 s, um desenho). `tick_once` também. O formato do
+  replay continua gravando o dt (no passo fixo ele só se repete).
+- **`world_state_hash(..., entities=, fields=)`:** só as entidades pedidas, na ordem do id (a
+  linha densa e a ordem da lista não importam; entidade sem o componente entra como ausente) e
+  só os campos pedidos (uma lista para todas as pools ou um dicionário por pool). Sem recorte, o
+  hash é o de antes bit a bit, então os hashes já gravados em replays continuam batendo. É o que
+  o paradoxo do Penumbra precisa para comparar a Lumen sozinha, sem partículas nem câmera.
+- Não mexemos nos jogos: o Penumbra pode trocar o acumulador da `TapeSession` pelo `FixedStep`
+  (ou ligar o `fixed_dt` e apagar o dele) e o `_check_paradox` por um hash da Lumen quando for
+  adotar.

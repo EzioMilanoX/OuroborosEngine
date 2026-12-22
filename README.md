@@ -109,7 +109,8 @@ campos de `FiltroAscii`, ex.: `{"tamanho_fonte": 10, "area": [0, 0, 960, 500]}`)
 | 7 — Turn-based Tactics (grid/pathfinding/turno) | `ouroboros.tactics` + `games.tactics` | vertical slice jogavel; congelado (nenhum jogo usa) |
 | 8 — Card Game (cartas/zonas/efeitos, sem ECS) | `ouroboros.cardgame` + `games.card_game` | vertical slice jogavel; congelado (nenhum jogo usa) |
 | 9 — 3D (render GL, colisao, malhas) | `interfaces.renderer3d` + `adapters.gl_backend` + `core.colisao3d` + `interfaces.malhas3d` | usado por TerrorPS1 e Biogenia (render); colisao/malhas prontas, sem consumidor ainda |
-| — Replay (entradas por quadro, arquivo, dessincronizacao, corte e regravacao) | `bootstrap.replay` | usado pelo BulletHell e pelo Penumbra |
+| — Replay (entradas por quadro, arquivo, dessincronizacao com hash por entidade/campo, corte e regravacao) | `bootstrap.replay` | usado pelo BulletHell e pelo Penumbra |
+| — Passo fixo opcional (acumulador com tetos, `alpha` para interpolar) | `bootstrap.game_loop` (`fixed_dt`, `FixedStep`) | pronto, sem jogo usando ainda |
 | — Ferramentas de jogo (registro de sessao, JSON que recarrega, conferir o pacote, painel de perfil) | `bootstrap.session_log`, `bootstrap.live_data`, `bootstrap.bundle_check`, `bootstrap.profile_overlay` | prontas, sem jogo usando ainda |
 | — Perfil por sistema | `core.profiler` + `World.enable_profiling` | pronto, sem jogo usando ainda |
 | — Determinismo vigiado (plugin de pytest) | `ouroboros.testing` | usado pelos testes da engine |

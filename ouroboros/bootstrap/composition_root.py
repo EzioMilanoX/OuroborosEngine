@@ -144,4 +144,4 @@ class CompositionRoot:
 
         audio_engine = PygameAudioEngine(canais=self._config.audio_channels)
 
-        return GameLoop(world, renderer, input_provider, audio_engine)
+        return GameLoop(world, renderer, input_provider, audio_engine, fixed_dt=self._config.fixed_dt)

@@ -52,7 +52,7 @@ from __future__ import annotations
 
 import base64
 import zlib
-from typing import Dict, Optional, Sequence, Tuple
+from typing import Dict, Mapping, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -100,19 +100,98 @@ class ActionMask:
         return bits
 
 
-def world_state_hash(world, pool_names: Sequence[str], seed: int = 0) -> int:
+_AUSENTE = (-1).to_bytes(8, "little", signed=True)
+
+
+def world_state_hash(
+    world,
+    pool_names: Sequence[str],
+    seed: int = 0,
+    *,
+    entities: Union[None, int, Sequence[int]] = None,
+    fields: Union[None, Sequence[str], Mapping[str, Sequence[str]]] = None,
+) -> int:
     """CRC32 do estado das pools (contagem, entidades e dados ativos), na ordem dada.
 
     Escolha as pools que DEVEM ser iguais entre gravar e reproduzir (gameplay); deixe de fora
     as de apresentacao que dependem do relogio real (particulas de enfeite, por exemplo).
-    Le os arrays sem copiar; feito a cada N quadros, nao pesa."""
+    Le os arrays sem copiar; feito a cada N quadros, nao pesa.
+
+    Recortes (opcionais; sem eles o hash e o de sempre, bit a bit -- replays gravados antes
+    continuam batendo):
+
+    * `entities`: so estas entidades (um indice global, os de `MemoryManager`, ou varios), na
+      ordem do id, qualquer que seja a ordem passada ou a das linhas na pool. A contagem da
+      pool fica de fora (as outras entidades nao entram); a entidade sem o componente entra
+      como "ausente", entao ganhar ou perder o componente muda o hash. Ex.: so a Lumen, sem
+      particulas nem camera.
+    * `fields`: so estes campos do dtype da pool, na ordem dada. Uma sequencia vale para todas
+      as pools (o campo tem que existir em cada uma); um dicionario escolhe por pool
+      (`{"transform": ("position_x", "position_y")}`), e a pool que nao estiver nele entra
+      inteira. Com `entities=None`, a contagem e os ids continuam no hash.
+
+    Para juntar recortes diferentes, encadeie pela semente:
+    `h = world_state_hash(w, ("player",), seed=world_state_hash(w, ("transform",), fields=...))`.
+    """
+    if entities is None and fields is None:
+        h = seed & 0xFFFFFFFF
+        for nome in pool_names:
+            pool = world.get_pool(nome)
+            h = zlib.crc32(pool.count.to_bytes(8, "little"), h)
+            h = zlib.crc32(np.ascontiguousarray(pool.active_entity_indices()), h)
+            h = zlib.crc32(np.ascontiguousarray(pool.active_view()), h)
+        return h
     h = seed & 0xFFFFFFFF
+    if entities is None:
+        ids = None
+    elif isinstance(entities, (int, np.integer)):
+        ids = (int(entities),)
+    else:
+        ids = sorted(int(e) for e in entities)
     for nome in pool_names:
         pool = world.get_pool(nome)
-        h = zlib.crc32(pool.count.to_bytes(8, "little"), h)
-        h = zlib.crc32(np.ascontiguousarray(pool.active_entity_indices()), h)
-        h = zlib.crc32(np.ascontiguousarray(pool.active_view()), h)
+        campos = _campos_do_hash(fields, nome, pool.dtype)
+        view = pool.active_view()
+        if ids is None:
+            h = zlib.crc32(pool.count.to_bytes(8, "little"), h)
+            h = zlib.crc32(np.ascontiguousarray(pool.active_entity_indices()), h)
+            if campos is None:
+                h = zlib.crc32(np.ascontiguousarray(view), h)
+            else:
+                for campo in campos:
+                    h = zlib.crc32(np.ascontiguousarray(view[campo]), h)
+            continue
+        for e in ids:
+            if not pool.is_attached(e):
+                h = zlib.crc32(_AUSENTE, h)
+                continue
+            h = zlib.crc32(e.to_bytes(8, "little", signed=True), h)
+            linha = pool.dense_row_of(e)
+            if campos is None:
+                h = zlib.crc32(view[linha:linha + 1], h)
+            else:
+                for campo in campos:
+                    h = zlib.crc32(view[campo][linha:linha + 1], h)
     return h
+
+
+def _campos_do_hash(fields, pool_name: str, dtype: np.dtype) -> Optional[Sequence[str]]:
+    """Os campos de `pool_name` que entram no hash (`None`: o registro inteiro)."""
+    if fields is None:
+        return None
+    if isinstance(fields, Mapping):
+        if pool_name not in fields:
+            return None
+        campos = fields[pool_name]
+    else:
+        campos = fields
+    if isinstance(campos, str):
+        raise TypeError("world_state_hash: fields e uma sequencia de nomes, nao um nome solto")
+    nomes = dtype.names or ()
+    for campo in campos:
+        if campo not in nomes:
+            raise KeyError(f"world_state_hash: a pool '{pool_name}' nao tem o campo '{campo}'")
+    return campos
 
 
 # --------------------------------------------------------------------- arquivo

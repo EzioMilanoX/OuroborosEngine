@@ -42,8 +42,9 @@ import-linter` e rode com `PYTHONPATH` apontando para ela (sem mexer no Python g
   `IRenderer3D.criar_malha`).
 - `adapters/` — pygame (com `ascii_pygame`: glifos em cache e o filtro ASCII) e `gl_backend`
   (ModernGL, OpenGL 3.3).
-- `bootstrap/` — composição, game loop, cenas, save atômico, **`replay`** (com corte e
-  regravação), **`session_log`** (JSON Lines ao lado do save), **`live_data`** (JSON que
+- `bootstrap/` — composição, game loop (passo fixo opcional: `fixed_dt`, `FixedStep`, `alpha`),
+  cenas, save atômico, **`replay`** (com corte, regravação e `world_state_hash` por
+  entidade/campo), **`session_log`** (JSON Lines ao lado do save), **`live_data`** (JSON que
   recarrega), **`bundle_check`** (`--conferir-pacote`; modelo em `tooling/modelo_pyinstaller.spec`)
   e **`profile_overlay`** (o painel do `World.enable_profiling`).
 - `testing/` — `forbid_nondeterminism` e o plugin de pytest com a marca `deterministico`

@@ -3,6 +3,38 @@
 O que mudou na engine, do ponto de vista de quem escreve um jogo sobre ela. O porquê
 de cada marco e os detalhes técnicos ficam no [ROADMAP.md](ROADMAP.md).
 
+## Ainda sem versão
+
+### Novo: passo fixo opcional no `GameLoop`
+
+- `GameLoop(..., fixed_dt=1/120, max_steps_per_frame=None)`, `loop.set_fixed_step(dt)` (ou
+  `None` para desligar) ou `"fixed_dt": 0.008333` no JSON da configuração
+  (`EngineConfig.fixed_dt`, levado pelo `CompositionRoot`). Cada quadro acumula o tempo real e
+  roda `update(world, fixed_dt)` da cena do topo quantas vezes couber, depois desenha uma vez.
+- `loop.alpha`: a fração do próximo passo já decorrida (0 a 1), para interpolar o desenho entre
+  o estado anterior e o atual. Sem passo fixo é sempre 1.0.
+- Tetos para máquina lenta não entrar em espiral: o acumulador para em 0,25 s
+  (`MAX_ACCUMULATED_SECONDS`; o excesso é descartado) e um quadro roda no máximo
+  `max_steps_per_frame` passos (padrão: os que cabem em 0,1 s, 6 a 1/60 e 12 a 1/120).
+- **O `poll()` da entrada vai junto com o passo** (um por passo, nenhum em quadro sem passo):
+  `is_action_pressed` vale em exatamente um passo e o `ReplayInputProvider` anda um quadro
+  gravado por passo. Grave o replay dentro do `update` da cena.
+- `loop.tick_fixed(segundos)`: um quadro do passo fixo, para dirigir o laço à mão (como o
+  `tick_once`). `FixedStep(step_seconds, max_accumulated_seconds=0.25, max_steps_per_frame=None)`
+  é o acumulador sozinho (`advance(segundos) -> passos`, `alpha`, `reset()`, `dropped_seconds`),
+  para usar dentro de uma cena, como a fita do eco do Penumbra.
+- **Sem `fixed_dt` nada muda:** `run()` e `tick_once` são os de antes.
+
+### Novo: `world_state_hash` por entidade ou campo
+
+- `world_state_hash(world, pools, seed=0, *, entities=None, fields=None)`. `entities`: só essas
+  entidades (um índice global ou vários), na ordem do id; a contagem da pool fica de fora e a
+  entidade sem o componente entra como ausente. `fields`: só esses campos, numa lista para todas
+  as pools ou num dicionário por pool (`{"transform": ("position_x", "position_y")}`; a pool fora
+  do dicionário entra inteira). Campo que não existe levanta `KeyError`.
+- Sem `entities` nem `fields`, o hash é o mesmo de antes, bit a bit: replays já gravados
+  continuam batendo.
+
 ## 0.6.1 (2026-12-22)
 
 ### Corrigido: som de arquivo no jogo empacotado

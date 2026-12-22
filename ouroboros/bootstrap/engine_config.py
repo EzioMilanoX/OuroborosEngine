@@ -35,6 +35,10 @@ class EngineConfig:
     # Canais de efeito simultaneos do mixer (no JSON, `"audio_channels": 48`). O pygame abre
     # com 8; a engine pede 32 para um nono som nao cortar os outros.
     audio_channels: int = 32
+    # Passo fixo do `GameLoop` em segundos (no JSON, `"fixed_dt": 0.008333` para 120 passos por
+    # segundo). Ausente/null: passo variavel, um `update` por quadro com o tempo real (como
+    # sempre foi). Ver `GameLoop.set_fixed_step`.
+    fixed_dt: Optional[float] = None
 
     @staticmethod
     def from_json(config_path: str) -> "EngineConfig":
@@ -51,7 +55,17 @@ class EngineConfig:
             renderer=raw.get("renderer", "pygame"),
             ascii_filter=_filtro_ascii(raw.get("ascii_filter")),
             audio_channels=int(raw.get("audio_channels", 32)),
+            fixed_dt=_fixed_dt(raw.get("fixed_dt")),
         )
+
+
+def _fixed_dt(valor: Any) -> Optional[float]:
+    if valor is None:
+        return None
+    dt = float(valor)
+    if not dt > 0.0:
+        raise ValueError(f"fixed_dt deve ser um numero positivo (segundos por passo), nao {valor!r}")
+    return dt
 
 
 def _filtro_ascii(valor: Any) -> Optional[FiltroAscii]:
