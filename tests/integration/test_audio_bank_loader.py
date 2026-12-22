@@ -117,3 +117,23 @@ def test_entry_missing_type_raises(tmp_path, null_audio_engine):
 
     with pytest.raises(AudioBankDefinitionError):
         load_audio_bank(null_audio_engine, bank_path)
+
+
+def test_file_entry_relative_path_is_relative_to_the_bank(tmp_path, null_audio_engine,
+                                                         synthetic_wav_factory, monkeypatch):
+    # o jogo empacotado roda de outra pasta: o caminho relativo vem da pasta do banco
+    pasta = tmp_path / "data"
+    (pasta / "sons").mkdir(parents=True)
+    wav = synthetic_wav_factory()
+    (pasta / "sons" / "boom.wav").write_bytes(open(wav, "rb").read())
+    bank = pasta / "bank.json"
+    bank.write_text(json.dumps({"boom": {"type": "file", "path": "sons/boom.wav"},
+                                "velho": {"type": "file", "path": "de_fora.wav"}}),
+                    encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    load_audio_bank(null_audio_engine, str(bank))
+
+    assert null_audio_engine._loaded_sounds["boom"] == str(pasta / "sons" / "boom.wav")
+    # nao achou ao lado do banco: fica como veio (relativo a pasta atual, como ate a 0.6.0)
+    assert null_audio_engine._loaded_sounds["velho"] == "de_fora.wav"

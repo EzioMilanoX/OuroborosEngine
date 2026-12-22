@@ -3,6 +3,22 @@
 O que mudou na engine, do ponto de vista de quem escreve um jogo sobre ela. O porquê
 de cada marco e os detalhes técnicos ficam no [ROADMAP.md](ROADMAP.md).
 
+## 0.6.1 (2026-12-22)
+
+### Corrigido: som de arquivo no jogo empacotado
+
+- `load_audio_bank`: o `path` relativo de uma entrada `"type": "file"` agora é relativo à pasta
+  do banco JSON, não à pasta de onde o jogo foi aberto (no executável, a pasta atual é outra e
+  o som não carregava). Se o arquivo não estiver ao lado do banco, o caminho fica como veio,
+  como até a 0.6.0. Caminho absoluto não muda.
+
+### Mudou: `SessionLog.event` recusa `tipo` e `sessao`
+
+- Os dois são campos da própria linha (o `kind` e o id da sessão). Passados como campo, antes
+  sobrescreviam o valor em silêncio; agora levantam `ValueError` com o nome sugerido
+  (`sala_tipo`). `t=` continua trocando o tempo de propósito. Lista em
+  `session_log.RESERVED_FIELDS`.
+
 ## 0.6.0 (2026-12-16)
 
 ### Mudou: a librosa é opcional (extra `[ritmo]`)

@@ -31,6 +31,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 _Evento = Tuple[float, str, Dict[str, Any]]
 
+# Campos que a propria linha usa ("t" pode ser trocado de proposito; ver `SessionLog.event`).
+RESERVED_FIELDS = frozenset({"tipo", "sessao"})
+
 
 class SessionLog:
     """Eventos de uma sessao num arquivo `.jsonl` (acrescenta; nunca reescreve)."""
@@ -64,7 +67,13 @@ class SessionLog:
         return time.monotonic() - self._inicio
 
     def event(self, kind: str, **fields: Any) -> None:
-        """Guarda um evento. `t=` nos campos troca o tempo (ex.: o tempo de jogo, nao o real)."""
+        """Guarda um evento. `t=` nos campos troca o tempo (ex.: o tempo de jogo, nao o real).
+        `tipo` e `sessao` sao da propria linha (o `kind` e o id da sessao): passa-los como campo
+        levanta `ValueError`, em vez de sobrescrever em silencio."""
+        reservados = RESERVED_FIELDS.intersection(fields)
+        if reservados:
+            raise ValueError(f"SessionLog.event: {sorted(reservados)} sao campos da propria linha "
+                             "(use outro nome, ex.: 'sala_tipo')")
         t = fields.pop("t", None)
         self._pendentes.append((self.elapsed() if t is None else float(t), kind, fields))
         if len(self._pendentes) >= self._capacity:
