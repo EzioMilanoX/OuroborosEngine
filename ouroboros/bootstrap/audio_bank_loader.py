@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import os
 from typing import Any, Dict, FrozenSet
 
 from ouroboros.interfaces.audio_engine import AUDIO_CATEGORIES, IAudioEngine
@@ -19,6 +20,15 @@ class AudioBankDefinitionError(Exception):
     malformado ou referencia um `type`/`kind` desconhecido."""
 
 
+def _resolve_sound_path(bank_path: str, path: str) -> str:
+    """`path` relativo a pasta do banco, se o arquivo existir la; senao, como veio (relativo a
+    pasta atual, o comportamento ate a 0.6.0)."""
+    if os.path.isabs(path):
+        return path
+    ao_lado = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(bank_path)), path))
+    return ao_lado if os.path.isfile(ao_lado) else path
+
+
 def load_audio_bank(audio_engine: IAudioEngine, bank_path: str) -> FrozenSet[str]:
     """Le o banco de SFX `bank_path` (dict JSON `nome -> definicao`) e
     registra cada entrada em `audio_engine`, fora do loop de gameplay
@@ -28,7 +38,8 @@ def load_audio_bank(audio_engine: IAudioEngine, bank_path: str) -> FrozenSet[str
     Cada definicao e `{"type": "tone", "kind": ..., "freq": ..., "duration": ...}`
     (som sintetizado via `IAudioEngine.register_tone`, sem asset nenhum) ou
     `{"type": "file", "path": ...}` (amostra pre-carregada via
-    `IAudioEngine.load_sound`). As duas aceitam `"category"` (`sfx`, o padrao, ou `ui`; ver
+    `IAudioEngine.load_sound`); `path` relativo e relativo a pasta do banco (o jogo empacotado
+    roda de outra pasta), e so cai para a pasta atual se o arquivo nao estiver la. As duas aceitam `"category"` (`sfx`, o padrao, ou `ui`; ver
     `AUDIO_CATEGORIES`), repassada a `IAudioEngine.set_sound_category` -- e o que separa o
     volume de efeitos do de interface na tela de opcoes.
 
@@ -107,7 +118,7 @@ def load_audio_bank(audio_engine: IAudioEngine, bank_path: str) -> FrozenSet[str
                 duration=float(definition["duration"]),
             )
         else:
-            audio_engine.load_sound(sound_id, definition["path"])
+            audio_engine.load_sound(sound_id, _resolve_sound_path(bank_path, definition["path"]))
         if "category" in definition:
             audio_engine.set_sound_category(sound_id, definition["category"])
 

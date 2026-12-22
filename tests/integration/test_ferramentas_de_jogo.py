@@ -46,6 +46,15 @@ def test_sessao_guarda_e_grava_no_flush(tmp_path):
     assert len(read_session_log(caminho)) == 7
 
 
+def test_sessao_recusa_os_campos_da_propria_linha(tmp_path):
+    log = SessionLog(tmp_path / "s.jsonl")
+    with pytest.raises(ValueError, match="sala_tipo"):
+        log.event("sala", tipo="chefe")
+    with pytest.raises(ValueError):
+        log.critical("fim", sessao="x")
+    assert log.pending == 1  # so o sessao_inicio
+
+
 def test_sessao_grava_sozinha_quando_enche_e_roda_o_arquivo(tmp_path):
     caminho = tmp_path / "s.jsonl"
     log = SessionLog(caminho, capacity=4, max_bytes=300)

@@ -58,7 +58,7 @@ engine é em inglês. O `terreno` e o `Relevo` dividem a célula pela mesma diag
 uma sem a outra.
 
 ## Versão e release
-`pyproject.toml` e `ouroboros/__init__.py` em **0.6.0**. Não suba a versão por conta própria:
+`pyproject.toml` e `ouroboros/__init__.py` em **0.6.1**. Não suba a versão por conta própria:
 o que entrar sem release vai em "Ainda sem versão" no CHANGELOG.
 
 Os oito jogos fixam a engine do mesmo jeito, por tag:
