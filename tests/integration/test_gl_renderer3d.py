@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from ouroboros.interfaces.renderer3d import COR_AFIM, Estilo3D, Iluminacao3D, Luz3D, translacao_e_giro_y
+from ouroboros.interfaces.renderer3d import COR_AFIM, Ceu3D, Estilo3D, Iluminacao3D, Luz3D, translacao_e_giro_y
 
 moderngl = pytest.importorskip("moderngl")
 
@@ -177,3 +177,77 @@ def test_sombra_escurece_o_chao_embaixo_do_recorte(r3d):
     y, x = np.unravel_index(np.argmax(sem.sum(axis=2) - com.sum(axis=2)), sem.shape[:2])
     assert int(sem[y, x].sum()) - int(com[y, x].sum()) > 100  # escureceu bem
     assert tuple(sem[5, 5]) == tuple(com[5, 5])  # longe dela, nada muda
+
+
+# ------------------------------------------------------------ ceu em gradiente
+
+AZUL_VERDE_VERMELHO = Ceu3D(baixo=(0.0, 0.0, 1.0), horizonte=(0.0, 1.0, 0.0), alto=(1.0, 0.0, 0.0))
+
+
+def _quadro_ceu(r, ceu, *malhas, alvo=(0.0, 0.0, -1.0), estilo=Estilo3D(fundo=(0, 0, 0))):
+    """Um quadro com o ceu ligado, a camera na origem olhando para `alvo`; desliga o ceu no
+    fim (o renderizador do modulo e dividido com os outros testes)."""
+    r.definir_ceu(ceu)
+    try:
+        r.definir_estilo(estilo)
+        r.definir_iluminacao(Iluminacao3D(ceu=(1, 1, 1), solo=(1, 1, 1)))
+        r.definir_camera((0.0, 0.0, 0.0), alvo, 60.0)
+        for m in malhas:
+            r.desenhar(m, None)
+        if not malhas:  # o quadro so comeca com algo desenhado: uma malha fora da vista
+            fora = r.criar_malha(_quadrado(50.0, 0.1), np.zeros((6, 3)))
+            r.desenhar(fora, None)
+            r.remover_malha(fora)
+        px = r.ler_pixels().astype(int)
+        r.desenhou = False
+        return px
+    finally:
+        r.definir_ceu(None)
+
+
+def test_sem_ceu_o_fundo_e_o_de_sempre(r3d):
+    px = _quadro_ceu(r3d, None)
+    assert (px == 0).all()
+
+
+def test_ceu_vai_do_baixo_ao_alto_pela_direcao_do_olhar(r3d):
+    px = _quadro_ceu(r3d, AZUL_VERDE_VERMELHO)
+    meio, topo, base = px[24, 32], px[0, 32], px[47, 32]
+    assert meio[1] > 240 and meio[0] < 15 and meio[2] < 15  # no horizonte: a cor do horizonte
+    assert topo[0] > 80 and topo[2] == 0  # acima: puxa para o alto (vermelho)
+    assert base[2] > 80 and base[0] == 0  # abaixo: puxa para o baixo (azul)
+    assert (px[:, 5] == px[:, 58]).all()  # olhando reto, a esquerda e a direita sao iguais
+
+
+def test_ceu_acompanha_a_camera_olhando_para_cima(r3d):
+    reto = _quadro_ceu(r3d, AZUL_VERDE_VERMELHO)
+    para_cima = _quadro_ceu(r3d, AZUL_VERDE_VERMELHO, alvo=(0.0, 1.0, -1.0))  # 45 graus
+    assert para_cima[24, 32, 0] > reto[24, 32, 0] + 100  # o centro da tela ja e ceu alto
+    assert para_cima[47, 32, 2] == 0 and para_cima[47, 32, 1] > 150  # e a base da tela ja esta acima do horizonte
+
+
+def test_malhas_ficam_na_frente_do_ceu(r3d):
+    branco = r3d.criar_malha(_quadrado(-3.0, 0.5), np.full((6, 3), (255, 255, 255)))
+    px = _quadro_ceu(r3d, AZUL_VERDE_VERMELHO, branco)
+    r3d.remover_malha(branco)
+    assert tuple(px[24, 32]) == (255, 255, 255)
+    assert px[2, 32, 0] > 80  # em volta, o ceu
+
+
+def test_faixa_do_horizonte_some_na_neblina_so_se_a_neblina_chega_longe(r3d):
+    densa = Estilo3D(fundo=(0, 0, 0), neblina_cor=(1.0, 1.0, 1.0), neblina=(1.0, 3.0))
+    px = _quadro_ceu(r3d, AZUL_VERDE_VERMELHO, estilo=densa)
+    assert px[24, 32].min() > 240  # o horizonte e a cor da neblina
+    assert px[0, 32, 0] > 80 and px[0, 32, 1] < 200  # longe da faixa, o gradiente continua
+    sem_faixa = _quadro_ceu(r3d, Ceu3D((0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0), faixa_neblina=0.0),
+                            estilo=densa)
+    assert sem_faixa[24, 32, 0] < 15  # faixa 0: nunca mistura
+    sem_neblina = _quadro_ceu(r3d, AZUL_VERDE_VERMELHO, estilo=Estilo3D(fundo=(0, 0, 0), neblina_cor=(1, 1, 1)))
+    assert sem_neblina[24, 32, 0] < 15  # a neblina padrao nunca chega: o horizonte e o do ceu
+
+
+def test_ceu_passa_pelos_bits_de_cor_do_estilo(r3d):
+    ps1 = Estilo3D(fundo=(0, 0, 0), bits_cor=5, pontilhado=True)
+    px = _quadro_ceu(r3d, AZUL_VERDE_VERMELHO, estilo=ps1)
+    niveis = {round(v / 255 * 31, 3) for v in np.unique(px)}
+    assert all(abs(n - round(n)) < 0.07 for n in niveis)

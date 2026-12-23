@@ -323,3 +323,92 @@ def test_resume_from_recusa_outro_formato():
         ReplayRecorder(("outra",), axes=("mira",), cursor=True).resume_from(rec.replay(), 5)
     with pytest.raises(ValueError):
         ReplayRecorder(ACOES, axes=("mira",), cursor=False).resume_from(rec.replay(), 5)
+
+
+# --------------------------------------------------------------------- texto digitado
+
+
+def _gravar_texto(frames: int = 60, **kw):
+    """Grava so o texto: digita uma letra a cada 10 quadros (e um acento no 30)."""
+    inp = NullInputProvider()
+    rec = ReplayRecorder(ACOES, text=True, capacity=8, **kw)
+    rec.start(seed=7)
+    for f in range(frames):
+        if f % 10 == 0:
+            inp.type_text("ã" if f == 30 else chr(ord("a") + f // 10))
+        inp.poll()
+        rec.record(inp, 1 / 60)
+    return rec
+
+
+def test_texto_so_e_gravado_quando_pedido(tmp_path):
+    rec, _ = _gravar(frames=20)
+    r = rec.replay()
+    assert r.text is None
+    assert "text" not in r.to_dict()  # o arquivo sem texto e o de antes
+    ri = ReplayInputProvider(r)
+    ri.poll()
+    assert ri.get_text_input() == ""
+
+
+def test_texto_gravado_volta_no_mesmo_quadro(tmp_path):
+    r = _gravar_texto().replay()
+    assert r.text == {0: "a", 10: "b", 20: "c", 30: "ã", 40: "e", 50: "f"}
+    assert r.save(tmp_path / "texto.json")
+    r2 = Replay.load(tmp_path / "texto.json")
+    assert r2.text == r.text
+    ri = ReplayInputProvider(r2)
+    lido = {}
+    while True:
+        ri.poll()
+        if not ri.has_more():
+            break
+        if ri.get_text_input():
+            lido[ri.frame] = ri.get_text_input()
+    assert lido == r.text
+    assert ri.get_text_input() == ""  # depois do fim, nada
+
+
+def test_texto_acompanha_o_corte_e_a_regravacao():
+    r = _gravar_texto().replay()
+    assert r.truncated(25).text == {0: "a", 10: "b", 20: "c"}
+    assert r.window(35).text == r.text  # a janela re-simula desde o 0: o texto todo vem junto
+    novo = ReplayRecorder(ACOES, text=True)
+    novo.resume_from(r, 15)
+    vivo = NullInputProvider()
+    vivo.type_text("z")
+    vivo.poll()
+    novo.record(vivo, 1 / 60)
+    assert novo.replay().text == {0: "a", 10: "b", 15: "z"}
+    with pytest.raises(ValueError):
+        ReplayRecorder(ACOES).resume_from(r, 5)  # um grava texto e o outro nao
+    novo.start()
+    assert novo.replay().text == {}
+
+
+@pytest.mark.parametrize("texto", ["nao e lista", [[0]], [["0", "a"]], [[0, 5]], [[99, "a"]]])
+def test_texto_ruim_no_arquivo_levanta_replay_error(texto):
+    d = _gravar_texto(frames=20).replay().to_dict()
+    d["text"] = texto
+    with pytest.raises(ReplayError):
+        Replay.from_dict(d)
+
+
+def test_gravar_quadro_sem_texto_nao_dispara_o_coletor():
+    rec = ReplayRecorder(ACOES, capacity=20000, text=True)
+    inp = NullInputProvider()
+    inp.poll()
+    coletas = []
+
+    def sonda(fase, info):
+        if fase == "start":
+            coletas.append(info)
+
+    gc.collect()
+    gc.callbacks.append(sonda)
+    try:
+        for _ in range(20000):
+            rec.record(inp, 1 / 60)
+    finally:
+        gc.callbacks.remove(sonda)
+    assert coletas == [] and rec.replay().text == {}

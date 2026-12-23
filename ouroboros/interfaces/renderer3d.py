@@ -11,7 +11,8 @@ e estilo e pede `desenhar(malha, modelo)`. A luz e calculada por vertice (como o
 GPUs antigas): hemisferica (ceu/chao) mais ate `MAX_LUZES` luzes direcionais, pontuais ou
 foco. O `Estilo3D` decide a apresentacao: resolucao interna, tremor de vertice, modo de
 cor (Gouraud, afim ou chapado), neblina, bits de cor com pontilhado, grao e vinheta -- o
-mesmo pipeline faz low poly limpo ou terror de PS1.
+mesmo pipeline faz low poly limpo ou terror de PS1. Atras de tudo, um fundo liso ou um ceu em
+gradiente (`definir_ceu`).
 
 O 2D continua no `IRenderer`: um backend com 3D devolve este contrato em
 `IRenderer.renderer_3d()` e desenha a UI 2D por cima do 3D.
@@ -70,6 +71,24 @@ class Estilo3D:
     espelhar: bool = False  # a imagem 3D sai espelhada na horizontal (a UI 2D nao)
 
 
+@dataclass(frozen=True)
+class Ceu3D:
+    """Um ceu em gradiente atras de tudo (`IRenderer3D.definir_ceu`), no lugar da cor lisa de
+    `Estilo3D.fundo`. A cor sai da direcao do olhar, nao da posicao na tela: o horizonte fica
+    no horizonte quando a camera olha para cima ou para baixo. Cores em 0..1.
+
+    `baixo`: olhando reto para baixo; `horizonte`: na linha do horizonte; `alto`: reto para
+    cima (entre eles, misturado pelo seno do angulo). `faixa_neblina`: quanto da faixa em
+    volta do horizonte (no mesmo seno, 0..1) se mistura com a `neblina_cor` do estilo -- e o
+    quanto a neblina chega no `longe` da camera, entao o cenario que some na neblina encosta
+    num horizonte da mesma cor. Sem neblina no estilo (o padrao), nada muda; 0: nunca mistura."""
+
+    baixo: Vec3
+    horizonte: Vec3
+    alto: Vec3
+    faixa_neblina: float = 0.15
+
+
 class IRenderer3D(ABC):
     """Contrato de render 3D. Posicoes em coordenadas de mundo (y para cima); triangulos
     sem indices (3 vertices seguidos por triangulo), virados para fora (anti-horario visto
@@ -104,6 +123,11 @@ class IRenderer3D(ABC):
     def desenhar(self, malha_id: int, modelo: Optional[np.ndarray] = None) -> None:
         """Desenha a malha neste quadro. `modelo`: matriz 4x4 (rotacao + translacao) do
         objeto; None = identidade."""
+
+    def definir_ceu(self, ceu: Optional[Ceu3D]) -> None:
+        """Pinta um ceu em gradiente antes das malhas, a cada quadro, ate trocar; `None` volta
+        a cor lisa de `Estilo3D.fundo`. Nao entra no z-buffer: tudo que for desenhado fica na
+        frente. Default: no-op (backend sem ceu continua com o fundo liso)."""
 
     def ler_pixels(self) -> Optional[np.ndarray]:
         """O que ja foi desenhado neste quadro 3D (antes de compor), (altura, largura, 3)

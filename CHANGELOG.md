@@ -5,6 +5,12 @@ de cada marco e os detalhes técnicos ficam no [ROADMAP.md](ROADMAP.md).
 
 ## Ainda sem versão
 
+Nada por enquanto.
+
+## 0.7.0 (2026-12-23)
+
+Passo fixo, hash recortado, texto digitado e céu no 3D. Tudo é acréscimo: um jogo que não usa nada disso funciona como na 0.6.1. O Penumbra já roda a fita do eco no `FixedStep`.
+
 ### Novo: passo fixo opcional no `GameLoop`
 
 - `GameLoop(..., fixed_dt=1/120, max_steps_per_frame=None)`, `loop.set_fixed_step(dt)` (ou
@@ -34,6 +40,33 @@ de cada marco e os detalhes técnicos ficam no [ROADMAP.md](ROADMAP.md).
   do dicionário entra inteira). Campo que não existe levanta `KeyError`.
 - Sem `entities` nem `fields`, o hash é o mesmo de antes, bit a bit: replays já gravados
   continuam batendo.
+
+### Novo: texto digitado na entrada
+
+- `IInputProvider.get_text_input() -> str`: o texto digitado desde o `poll()` anterior, já
+  composto pelo sistema (acento, layout do teclado, IME). Vazio na maioria dos quadros. Para
+  campo de texto: nome no recorde, semente digitada, busca, painel. Apagar e confirmar continuam
+  sendo ações do arquivo de bindings (`"KEY_BACKSPACE"`, `"KEY_RETURN"`).
+- Não é abstrato: o default devolve `""`, e backend escrito antes continua valendo.
+- `PygameInputProvider`: junta os eventos `TEXTINPUT` do quadro; Ctrl+V (Cmd+V no Mac) cola o
+  texto da área de transferência, só com os caracteres imprimíveis.
+- `NullInputProvider.type_text(texto)`: para testes; chega no próximo `poll()` e só nele.
+- Replay: `ReplayRecorder(..., text=True)` grava o texto, só nos quadros em que houve texto, e o
+  `ReplayInputProvider` devolve no mesmo quadro. Acompanha `truncated`, `window` e
+  `resume_from`. Sem `text=True`, o arquivo é o de antes, e o `ReplayInputProvider` devolve `""`.
+
+### Novo: céu em gradiente no 3D
+
+- `IRenderer3D.definir_ceu(Ceu3D(baixo, horizonte, alto, faixa_neblina=0.15))`; `None` volta ao
+  fundo liso de `Estilo3D.fundo`. Cores em 0..1. Não é abstrato: o default não faz nada.
+- No `gl_backend`: pintado na tela inteira antes das malhas, sem entrar no z-buffer. A cor vem
+  da direção do olhar, então o horizonte fica no lugar quando a câmera olha para cima ou para
+  baixo. Passa pelos mesmos bits de cor e pontilhado do estilo.
+- Neblina: a faixa em volta do horizonte (`faixa_neblina`, no seno do ângulo) se mistura com a
+  `neblina_cor` na proporção em que a neblina chega ao `longe` da câmera. O cenário que some na
+  neblina encosta num horizonte da mesma cor, e o céu de cima continua aparecendo. Sem neblina no
+  estilo, o céu é só o gradiente.
+- **Sem `definir_ceu` nada muda:** o quadro limpa com `Estilo3D.fundo`, como antes.
 
 ## 0.6.1 (2026-12-22)
 
