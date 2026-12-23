@@ -1,6 +1,7 @@
 """Composicao do Jogo Musical: MenuScene (selecao musica/dificuldade) + montagem de uma partida por cima do CompositionRoot generico."""
 from __future__ import annotations
 
+import random
 from pathlib import Path
 from typing import Callable, Sequence, Tuple
 
@@ -106,6 +107,10 @@ MISS_SHAKE_INTENSITY = 6.0
 MISS_SHAKE_CAP = 14.0
 MISS_SHAKE_DURATION_SECONDS = 0.18
 
+# Semente das particulas e do tremor: enfeite, mas sem o sorteio global, para um replay da
+# partida tocar igual (tests/replays) e a marca `deterministico` nao acusar o tremor.
+SEMENTE_DO_ENFEITE = 20260827
+
 
 def _lane_x_positions(window_width: int) -> Tuple[float, ...]:
     """4 posicoes X igualmente espacadas, centralizadas na largura da janela."""
@@ -172,7 +177,8 @@ def _make_on_judgment(
     ttl_seconds = np.full(HIT_PARTICLE_COUNT_PER_BURST, HIT_PARTICLE_TTL_SECONDS, dtype=np.float32)
     size = np.full(HIT_PARTICLE_COUNT_PER_BURST, HIT_PARTICLE_SIZE, dtype=np.float32)
     tint_rgba = np.zeros((HIT_PARTICLE_COUNT_PER_BURST, 4), dtype=np.uint8)
-    rng = np.random.default_rng()  # juice de apresentacao -- nao precisa de determinismo (mesmo criterio de ScreenShake)
+    # juice de apresentacao, mas com semente: o replay de referencia (tests/replays) toca igual
+    rng = np.random.default_rng(SEMENTE_DO_ENFEITE)
 
     def on_judgment(judgment: Judgment, layer: int, lane_index: int) -> None:
         if judgment == Judgment.MISS:
@@ -241,7 +247,8 @@ def _start_song(
     # cada um ganha um ISystem novo registrado NESTE World (nao sao reusados de
     # uma partida pra outra).
     particle_storage = ParticleStorage(capacity=HIT_PARTICLE_CAPACITY)
-    screen_shake = ScreenShake()
+    tremor = random.Random(SEMENTE_DO_ENFEITE)  # sem o sorteio global (a marca `deterministico`)
+    screen_shake = ScreenShake(rng=lambda: tremor.uniform(-1.0, 1.0))
 
     spawner = RhythmSpawnerSystem(
         audio_clock=audio_clock,

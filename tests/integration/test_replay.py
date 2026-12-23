@@ -24,6 +24,7 @@ from ouroboros.bootstrap.replay import (
 from ouroboros.core.memory.memory_manager import MemoryManager
 from ouroboros.core.systems.base_system import ISystem
 from ouroboros.core.world import World
+from ouroboros.testing import sem_alocar
 from ouroboros.interfaces.null.null_input_provider import NullInputProvider
 
 ACOES = ("esquerda", "direita", "pular", "atirar")
@@ -412,3 +413,26 @@ def test_gravar_quadro_sem_texto_nao_dispara_o_coletor():
     finally:
         gc.callbacks.remove(sonda)
     assert coletas == [] and rec.replay().text == {}
+
+
+def test_gravar_e_tocar_quadro_nao_alocam():
+    """Medido pelo `tracemalloc` (`sem_alocar`), nao so pelo coletor: gravar com eixo e cursor
+    nao cria objeto (antes, cada quadro criava um `enumerate` e uma fatia de array), e tocar
+    tambem nao."""
+    rec = ReplayRecorder(ACOES, axes=("mira", "gatilho"), cursor=True, capacity=20000, hash_every=60)
+    inp = NullInputProvider()
+    inp.set_action_held("pular", True)
+    inp.set_axis("mira", 0.5)
+    inp.poll()
+    sem_alocar(lambda: rec.record(inp, 1 / 60), n=2000)
+
+    ri = ReplayInputProvider(rec.replay())
+
+    def tocar():
+        ri.poll()
+        ri.is_action_pressed("pular")
+        ri.is_action_held("atirar")
+        ri.current_dt()
+        ri.wants_hash()
+
+    sem_alocar(tocar, n=1000)

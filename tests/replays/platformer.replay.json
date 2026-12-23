@@ -1,0 +1,25 @@
+{
+  "format": "ouroboros-replay",
+  "format_version": 1,
+  "game_version": "0.7.0",
+  "seed": 0,
+  "meta": {
+    "demo": "platformer",
+    "hash_every": 60,
+    "regravar": "python tools/gravar_replays.py platformer"
+  },
+  "actions": [
+    "move_left",
+    "move_right",
+    "jump"
+  ],
+  "axes": [],
+  "cursor": false,
+  "frames": 300,
+  "hashes": 5,
+  "start_frame": 0,
+  "bits": "eJxjYoAApkFKs9GYHmj/jdKDm2YcYTTrIKcZRxg9CigDTMOkfhtod47SDGTRANSlAk0=",
+  "dt": "eJwTFASBifZgapQepUfpUXqUHqVH6VF6lLanlAYA0INrWA==",
+  "hash_frames": "eJxjYIAAGyhdAaW3QOkPUBoAJagCWQ==",
+  "hash_values": "eJyL+ab2Xl0oKcVhL3dHeFLMTqWPW5gAWkQIjg=="
+}

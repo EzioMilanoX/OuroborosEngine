@@ -31,8 +31,13 @@ class NullInputProvider(IInputProvider):
         pass
 
     def poll(self) -> None:
-        self._previous_held = dict(self._current_held)
-        self._current_held = dict(self._staged_held)
+        # troca os dois dicionarios em vez de copiar: poll() nao aloca (testes de Zero-GC)
+        self._previous_held, self._current_held = self._current_held, self._previous_held
+        atual, programado = self._current_held, self._staged_held
+        atual.update(programado)
+        if len(atual) != len(programado):  # sobrou chave que nao esta mais programada
+            atual.clear()
+            atual.update(programado)
         # texto e evento, nao estado: vale num poll so (como no backend de verdade)
         self._text = self._staged_text
         self._staged_text = ""

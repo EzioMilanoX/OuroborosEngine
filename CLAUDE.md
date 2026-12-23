@@ -15,6 +15,7 @@ pip install -e ".[dev,ritmo]"      # [ritmo]: librosa (analise offline); [gl]: o
 pytest                             # ~1 min, sem os marcados `lento`; testes de GL pulam sem OpenGL
 pytest -m ""                       # tudo (~5 min): antes de commitar, e o que o CI roda
 python tools/bench.py              # benchmark fixo; compara com o JSON anterior em bench/
+python tools/gravar_replays.py     # regrava os replays de referencia das demos (so mudanca de proposito)
 ruff check .                       # regras fixadas em [tool.ruff] (E4/E7/E9/F)
 lint-imports --config tooling/import_linter_contracts.ini
 powershell -File tools/testar_jogos.ps1   # todos os jogos; antes de commitar mudança de comportamento
@@ -22,15 +23,23 @@ powershell -File tools/testar_jogos.ps1   # todos os jogos; antes de commitar mu
 `lint-imports` não vem instalado nesta máquina: `pip install --target <pasta temporária>
 import-linter` e rode com `PYTHONPATH` apontando para ela (sem mexer no Python global).
 
+O CI (`.github/workflows/ci.yml`) roda a suíte em Linux e Windows; o `jogos.yml` clona os jogos
+públicos e roda o pytest de cada um contra a engine do commit (e, só informando, contra a tag
+que cada um fixa), com `tools/deps_do_jogo.py` montando a instalação. Os privados (ImpureBloodline,
+Biogenia) ficam só no `testar_jogos.ps1`.
+
 ## Constituição (não quebrar)
 1. `ouroboros.core`/`interfaces`/produtos nunca importam pygame nem moderngl — só
    `adapters` e o `composition_root`. Módulo novo em `bootstrap` entra na lista do contrato 2.
 2. Zero-GC no que roda por quadro: buffers pré-alocados, resultado em objeto reaproveitável.
-   Os testes de colisão e de replay conferem com `gc.callbacks` que o caminho quente não
-   dispara o coletor — faça o mesmo para API nova de quadro.
+   Os testes de colisão e de replay conferem com `ouroboros.testing.sem_alocar` (o
+   `tracemalloc`: pico, saldo e coletas) que o caminho quente não aloca — faça o mesmo para API
+   nova de quadro. Numpy com ufunc/fatia aloca ~100-200 B de argumentos: passe um
+   `max_peak_bytes` folgado com comentário, nunca um temporário de verdade.
 3. Dados em `data/*.json`, ids por `zlib.crc32`.
 4. API nova em interface: método **não abstrato** com default (no-op/`None`/
-   `NotImplementedError`), para nenhum backend existente quebrar.
+   `NotImplementedError`), para nenhum backend existente quebrar. O teste de contrato das
+   interfaces congela os abstratos de hoje e quebra se aparecer um novo.
 
 ## Mapa rápido
 - `core/` — World, pools, sistemas 2D, `grid2d`, **`colisao3d/`** (primitivas, `Relevo`,
@@ -48,7 +57,12 @@ import-linter` e rode com `PYTHONPATH` apontando para ela (sem mexer no Python g
   recarrega), **`bundle_check`** (`--conferir-pacote`; modelo em `tooling/modelo_pyinstaller.spec`)
   e **`profile_overlay`** (o painel do `World.enable_profiling`).
 - `testing/` — `forbid_nondeterminism` e o plugin de pytest com a marca `deterministico`
-  (`World.step` sem relógio nem sorteio global). Ligado em `tests/conftest.py`.
+  (`World.step` sem relógio nem sorteio global), ligado em `tests/conftest.py`; e
+  **`assert_no_allocations`/`sem_alocar`** (o Zero-GC medido pelo `tracemalloc`, com as linhas que
+  alocaram na mensagem).
+- `tests/replays/` — replays de referência das demos (roteiros em `demos.py`), tocados sem janela
+  conferindo o hash a cada 60 quadros. `tests/interfaces/test_contrato_das_interfaces.py` congela os
+  36 métodos abstratos (regra 4) e chama cada método de interface em cada backend.
 - `games/` — vertical slices, a vitrine de estilos (o 3D de CPU em `tres_d.py` ainda tem
   os construtores antigos) e o `ascii_knight` (demo de projeções e do modo ASCII).
 

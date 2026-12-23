@@ -1,0 +1,62 @@
+name: Jogos
+
+# O tools/testar_jogos.ps1 no CI: clona os jogos PUBLICOS que usam a engine e roda o pytest de
+# cada um contra a engine deste commit (instalada editavel por cima), sem janela. Os privados
+# (ImpureBloodline, Biogenia) pediriam token e ficam so no script local.
+#
+# Dois eixos de engine:
+#   pr     -- a engine deste commit. E o que vale: vermelho aqui = o PR quebra um jogo.
+#   fixada -- a tag que o jogo fixa no pyproject/requirements-engine. So informa
+#             (continue-on-error): se ela tambem falha, o jogo ja estava quebrado antes do PR.
+#
+# A engine e clonada em `engine/` e nao em `OuroborosEngine/`: o BulletHell poe a pasta irma
+# `../OuroborosEngine` no sys.path sozinho, o que esconderia a engine instalada no eixo fixada.
+# Testes de GL dos jogos pulam sem OpenGL (o runner nao tem placa).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  jogo:
+    name: ${{ matrix.jogo }} (engine ${{ matrix.engine }})
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.engine == 'fixada' }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        jogo: [BulletHell, Penumbra, HertzAndBeats, Karmabound, Ryoiki, TerrorPS1]
+        engine: [pr, fixada]
+    env:
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+    steps:
+      - name: Engine deste commit
+        uses: actions/checkout@v4
+        with:
+          path: engine
+
+      - name: ${{ matrix.jogo }} (main)
+        uses: actions/checkout@v4
+        with:
+          repository: EzioMilanoX/${{ matrix.jogo }}
+          ref: main
+          path: jogo
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar o jogo e a engine (${{ matrix.engine }})
+        run: |
+          python engine/tools/deps_do_jogo.py jogo --engine ${{ matrix.engine }} > deps.txt
+          cat deps.txt
+          pip install -r deps.txt
+          python -c "import ouroboros; print('engine', ouroboros.__version__, 'em', ouroboros.__file__)"
+
+      - name: pytest do jogo
+        working-directory: jogo
+        run: python -m pytest -q -p no:cacheprovider
