@@ -19,6 +19,7 @@ from ouroboros.testing import (
     measure_allocations,
     sem_alocar,
 )
+from ouroboros.testing.allocations import DEFAULT_MAX_PEAK_BYTES
 
 
 def test_funcao_que_nao_aloca_passa_e_devolve_o_relatorio():
@@ -55,7 +56,7 @@ def test_temporario_solto_na_mesma_chamada_e_pego_pelo_pico():
     with pytest.raises(AllocationError) as erro:
         assert_no_allocations(passo, n=200)
     msg = str(erro.value)
-    assert "pico" in msg and "limite 0" in msg
+    assert "pico" in msg and f"limite {DEFAULT_MAX_PEAK_BYTES}" in msg
     if sys.version_info >= (3, 12):  # as linhas vem do sys.monitoring
         assert "test_sem_alocar.py" in msg and "buf[:] = buf + 1.0" in msg
 
@@ -93,7 +94,7 @@ def test_limites_explicitos_deixam_passar_o_que_foi_medido():
 
     assert measure_allocations(passo, n=300).peak_bytes > 0
     with pytest.raises(AllocationError):
-        assert_no_allocations(passo, n=300)
+        assert_no_allocations(passo, n=300, max_peak_bytes=0)
     assert assert_no_allocations(passo, n=300, max_peak_bytes=4096).peak_bytes <= 4096
 
 

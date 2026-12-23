@@ -26,7 +26,9 @@ Passou do limite, levanta `AllocationError` dizendo onde: as linhas que alocaram
     def test_colisao_nao_aloca():
         assert_no_allocations(lambda: sistema.update(world, 1 / 60))
 
-Limites: pico 0 (nenhuma alocacao temporaria), saldo ate 256 bytes (ruido de cache interno
+Limites: pico `DEFAULT_MAX_PEAK_BYTES` (0 no Python 3.14+: nenhuma alocacao temporaria; 512 B
+antes dele, porque o interpretador do 3.12 aloca objetos proprios por chamada -- o iterador do
+`for`, um int acima de 256, o quadro da funcao -- que o 3.14 reaproveita; o CI roda no 3.12), saldo ate 256 bytes (ruido de cache interno
 do numpy/Python na primeira medida; um objeto vazado por chamada em 1000 chamadas passa de
 16 KB) e nenhuma coleta. Pico 0 e o Python puro: uma ufunc do numpy, mesmo com `out=`, cria
 ~100-200 B de argumentos por chamada (varia com a versao), e uma fatia cria o objeto da view.
@@ -57,6 +59,9 @@ __all__ = [
 ]
 
 DEFAULT_CALLS = 1000
+# Folga do interpretador no pico: 0 no 3.14+, 512 B antes (iterador, int, quadro de funcao que o
+# 3.12 aloca e solta por chamada). Um temporario de verdade passa disso: 1000 floats sao 8 KB.
+DEFAULT_MAX_PEAK_BYTES = 0 if sys.version_info >= (3, 14) else 512
 DEFAULT_MAX_NET_BYTES = 256
 
 
@@ -143,7 +148,7 @@ def assert_no_allocations(
     n: int = DEFAULT_CALLS,
     *,
     warmup: int = 1,
-    max_peak_bytes: int = 0,
+    max_peak_bytes: int = DEFAULT_MAX_PEAK_BYTES,
     max_net_bytes: int = DEFAULT_MAX_NET_BYTES,
     max_collections: int = 0,
     top: int = 8,

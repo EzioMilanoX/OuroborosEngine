@@ -17,7 +17,9 @@ Proteger os jogos (fase 4 do plano): replays de referência, CI em Linux e Windo
   chamada (por `sys.monitoring`, Python 3.12+) e o topo do `tracemalloc.Snapshot` para o saldo.
 - `measure_allocations(fn, n)` só mede (`AllocationReport`: `peak_bytes`, `net_bytes`, `collections`).
 - O `gc.callbacks` sozinho só via o que passa do limiar do coletor; isto pega o objeto pequeno criado e
-  solto a cada quadro. Pico 0 é Python puro: uma ufunc do numpy, mesmo com `out=`, monta ~100-200 B de
+  solto a cada quadro. O pico padrão é 0 no Python 3.14+ e 512 B antes dele
+  (`DEFAULT_MAX_PEAK_BYTES`): o 3.12 aloca por chamada objetos do interpretador (o iterador do `for`, um
+  int acima de 256) que o 3.14 reaproveita. Pico 0 é Python puro: uma ufunc do numpy, mesmo com `out=`, monta ~100-200 B de
   argumentos por chamada, e uma fatia cria o objeto da view. Caminho assim passa um `max_peak_bytes`
   folgado (1 KB) com um comentário; o limite ainda pega o array temporário de verdade.
 - Medido nos caminhos quentes: a colisão 3D (`mover_capsula`, `raycast`, `sobrepoe_esfera`), o
