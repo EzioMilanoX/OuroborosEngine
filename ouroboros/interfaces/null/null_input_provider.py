@@ -24,6 +24,8 @@ class NullInputProvider(IInputProvider):
         self._last_rumble = None
         self._cursor_x = 0.0
         self._cursor_y = 0.0
+        self._staged_text = ""
+        self._text = ""
 
     def load_bindings(self, bindings_path: str) -> None:
         pass
@@ -31,6 +33,12 @@ class NullInputProvider(IInputProvider):
     def poll(self) -> None:
         self._previous_held = dict(self._current_held)
         self._current_held = dict(self._staged_held)
+        # texto e evento, nao estado: vale num poll so (como no backend de verdade)
+        self._text = self._staged_text
+        self._staged_text = ""
+
+    def get_text_input(self) -> str:
+        return self._text
 
     def is_action_pressed(self, action_name: str) -> bool:
         return self._current_held.get(action_name, False) and not self._previous_held.get(action_name, False)
@@ -71,6 +79,11 @@ class NullInputProvider(IInputProvider):
         """Define imediatamente a posicao de cursor (sem esperar `poll()`) -- mesmo espirito de `set_axis`."""
         self._cursor_x = float(x)
         self._cursor_y = float(y)
+
+    def type_text(self, text: str) -> None:
+        """Programa `text` para chegar em `get_text_input()` no proximo `poll()` -- e so nele
+        (o seguinte volta a ""). Varias chamadas antes do mesmo `poll()` se juntam."""
+        self._staged_text += str(text)
 
     def set_wants_quit(self, value: bool) -> None:
         """Programa `wants_quit()` para retornar `value`."""

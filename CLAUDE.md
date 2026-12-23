@@ -37,9 +37,9 @@ import-linter` e rode com `PYTHONPATH` apontando para ela (sem mexer no Python g
   `MundoColisao3D` com grade em x/z e movimento que desliza), **`projecao`** (`Projecao` de
   cima/3/4/isométrica, `FilaProfundidade`) e **`ascii`** (`TelaAscii`, `SpriteAscii`,
   `FiltroAscii`).
-- `interfaces/` — ABCs (renderer 2D, `renderer3d`, input, áudio com volume por categoria em
-  `AudioMix`), backends nulos e **`malhas3d`** (construtores de malha para
-  `IRenderer3D.criar_malha`).
+- `interfaces/` — ABCs (renderer 2D, `renderer3d` com céu em gradiente em `definir_ceu`, input
+  com texto digitado em `get_text_input`, áudio com volume por categoria em `AudioMix`), backends
+  nulos e **`malhas3d`** (construtores de malha para `IRenderer3D.criar_malha`).
 - `adapters/` — pygame (com `ascii_pygame`: glifos em cache e o filtro ASCII) e `gl_backend`
   (ModernGL, OpenGL 3.3).
 - `bootstrap/` — composição, game loop (passo fixo opcional: `fixed_dt`, `FixedStep`, `alpha`),
@@ -59,7 +59,7 @@ engine é em inglês. O `terreno` e o `Relevo` dividem a célula pela mesma diag
 uma sem a outra.
 
 ## Versão e release
-`pyproject.toml` e `ouroboros/__init__.py` em **0.6.1**. Não suba a versão por conta própria:
+`pyproject.toml` e `ouroboros/__init__.py` em **0.7.0**. Não suba a versão por conta própria:
 o que entrar sem release vai em "Ainda sem versão" no CHANGELOG.
 
 Os oito jogos fixam a engine do mesmo jeito, por tag:

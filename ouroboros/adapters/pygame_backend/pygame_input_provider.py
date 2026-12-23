@@ -31,6 +31,22 @@ qual dos dois a interface escuta seria uma pergunta sem resposta boa."""
 
 _PAD_CODE = re.compile(r"^PAD(\d*)_(.+)$")
 
+_MOD_COLAR = pygame.KMOD_CTRL | pygame.KMOD_GUI
+"""Ctrl+V (Cmd+V no Mac) cola: o SDL nao manda o que esta na area de transferencia como
+TEXTINPUT, entao o adapter le e entrega junto com o digitado."""
+
+
+def _texto_colado() -> str:
+    """O texto da area de transferencia, so com caracteres imprimiveis (uma quebra de linha
+    colada num campo de nome nao serve para nada). "" se nao houver ou o sistema recusar."""
+    try:
+        texto = pygame.scrap.get_text()
+    except Exception:
+        return ""
+    if not texto:
+        return ""
+    return "".join(c for c in texto if c.isprintable())
+
 _AXIS_ENGAGE = 0.55
 _AXIS_RELEASE = 0.30
 """Duas soleiras, e nao uma.
@@ -84,6 +100,7 @@ class PygameInputProvider(IInputProvider):
         self._cursor_y = 0.0
         self._mouse_dx = 0.0
         self._mouse_dy = 0.0
+        self._text = ""
 
     def load_bindings(self, bindings_path: str) -> None:
         with open(bindings_path, "r", encoding="utf-8") as f:
@@ -117,12 +134,18 @@ class PygameInputProvider(IInputProvider):
     def poll(self) -> None:
         self._previous_held = dict(self._current_held)
         self._mouse_dx = self._mouse_dy = 0.0
+        self._text = ""
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 self._wants_quit = True
             elif event.type == pygame.MOUSEMOTION:
                 self._mouse_dx += event.rel[0]
                 self._mouse_dy += event.rel[1]
+            elif event.type == pygame.TEXTINPUT:
+                # o texto ja composto pelo sistema: acento morto, layout e IME resolvidos
+                self._text += event.text
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_v and event.mod & _MOD_COLAR:
+                self._text += _texto_colado()
 
         keys = pygame.key.get_pressed()
         mouse_buttons = pygame.mouse.get_pressed()
@@ -158,6 +181,9 @@ class PygameInputProvider(IInputProvider):
 
     def get_mouse_delta(self):
         return (self._mouse_dx, self._mouse_dy)
+
+    def get_text_input(self) -> str:
+        return self._text
 
     def set_mouse_captured(self, captured: bool) -> None:
         pygame.mouse.set_visible(not captured)

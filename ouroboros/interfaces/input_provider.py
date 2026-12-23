@@ -97,6 +97,19 @@ class IInputProvider(ABC):
     def set_mouse_captured(self, captured: bool) -> None:
         """Prende e esconde o cursor na janela (primeira pessoa) ou devolve. Default: no-op."""
 
+    def get_text_input(self) -> str:
+        """O texto digitado desde o `poll()` anterior, ja como o sistema o entrega: com acento,
+        no layout do teclado de quem joga e com o que foi colado. Vazio na maioria dos quadros.
+
+        E o que um campo de texto le (nome no recorde, semente digitada, busca, painel): some
+        ao texto do campo o que vier aqui. Apagar e confirmar NAO vem como texto -- sao acoes
+        comuns no arquivo de bindings (`"KEY_BACKSPACE"`, `"KEY_RETURN"`). O texto chega mesmo
+        fora de um campo; o jogo so o ignora. Mesmo contrato das outras consultas: le o estado
+        do ultimo `poll()`, nunca o backend direto.
+
+        Default: "" (backend sem teclado de texto continua valido)."""
+        return ""
+
     @abstractmethod
     def set_rumble(self, low_freq: float, high_freq: float, duration_sec: float) -> None:
         """Dispara vibracao (haptics/rumble) no controle fisico, se o

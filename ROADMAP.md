@@ -1040,3 +1040,26 @@ dois em casa na fita do eco (`penumbra/tape.py`).
 - Não mexemos nos jogos: o Penumbra pode trocar o acumulador da `TapeSession` pelo `FixedStep`
   (ou ligar o `fixed_dt` e apagar o dele) e o `_check_paradox` por um hash da Lumen quando for
   adotar.
+
+## Texto digitado e céu em gradiente (2026-12-23)
+
+Duas ideias da fase 3 do plano de brainstorm. As duas são acréscimo: método novo não abstrato na
+interface, e o comportamento padrão é o de antes.
+- **Texto digitado:** `IInputProvider.get_text_input()` (default `""`). O pygame junta os
+  `TEXTINPUT` do quadro, que já chegam compostos pelo sistema (acento morto, layout, IME), em vez
+  de traduzir `KEYDOWN`, que erra tudo isso. Ctrl+V lê a área de transferência
+  (`pygame.scrap.get_text`), porque o SDL não manda o colado como texto. Apagar e confirmar
+  ficaram como ações comuns nos bindings, para não misturar controle com texto. O nome segue o
+  resto do input (`get_axis`, `get_mouse_delta`), em inglês, e não o `texto_digitado()` da ideia.
+- **Texto no replay:** opcional (`ReplayRecorder(..., text=True)`), para o jogo em que digitar
+  muda a partida (uma semente). Guardado como `{quadro: texto}`, só os quadros com texto; no
+  arquivo, uma lista `"text"` que só existe quando gravada, então o formato continua o 1 e o
+  arquivo sem texto é o de antes.
+- **Céu:** `IRenderer3D.definir_ceu(Ceu3D(baixo, horizonte, alto, faixa_neblina))` (default
+  no-op). Um método, e não um campo do `Estilo3D`, para o backend que não sabe desenhar céu dizer
+  isso sem nada a ignorar. No GL, um passe de tela cheia logo depois de limpar, sem z-buffer; a
+  cor sai do seno do ângulo do raio acima do horizonte (o inverso da projeção vezes a rotação da
+  câmera), não da linha da tela. A faixa do horizonte vai para a `neblina_cor` na proporção em
+  que a neblina chega ao `longe`: com a neblina do TerrorPS1 o morro some num horizonte da cor
+  dela e o céu de cima continua; com a neblina padrão (que nunca chega) é só o gradiente.
+- Ninguém usa ainda: o TerrorPS1 é quem pediu o céu; o texto serve ao nome no recorde e à semente.

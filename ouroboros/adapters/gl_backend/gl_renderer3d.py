@@ -8,7 +8,8 @@ O 3D e desenhado num framebuffer proprio (na resolucao interna do `Estilo3D`, co
 z-buffer) e depois composto na tela ampliado sem suavizar, com grao e vinheta. Tudo que o
 renderizador de CPU da vitrine (`games/vitrine_estilos/tres_d.py`) fazia por triangulo em
 numpy aqui roda num shader: a luz por vertice, o tremor (vertice grudado no pixel), a cor
-afim, a neblina pela profundidade e os 15 bits com pontilhado.
+afim, a neblina pela profundidade e os 15 bits com pontilhado. O ceu em gradiente
+(`definir_ceu`) e um passe de tela cheia logo depois de limpar, antes das malhas.
 
 Funciona com qualquer contexto ModernGL: o da janela (`GLRenderer`) ou um sem janela
 (`moderngl.create_standalone_context()`, usado nos testes e em benchmarks).
@@ -23,6 +24,7 @@ import numpy as np
 
 from ouroboros.interfaces.renderer3d import (
     MAX_LUZES,
+    Ceu3D,
     Estilo3D,
     Iluminacao3D,
     IRenderer3D,
@@ -192,6 +194,41 @@ void main() {
 }
 """
 
+# o ceu: a tela inteira, logo depois de limpar e antes das malhas, sem z-buffer. A cor vem da
+# direcao do olhar em cada pixel (u_inv: o inverso da projecao vezes a rotacao da camera, sem a
+# posicao), com a faixa do horizonte misturada a neblina e os mesmos bits/pontilhado das malhas
+_CEU_VERT = """
+#version 330
+in vec2 in_pos; out vec2 v_ndc;
+void main() { v_ndc = in_pos; gl_Position = vec4(in_pos, 0.0, 1.0); }
+"""
+
+_CEU_FRAG = """
+#version 330
+uniform mat4 u_inv;
+uniform vec3 u_baixo; uniform vec3 u_horizonte; uniform vec3 u_alto;
+uniform vec3 u_neb_cor; uniform float u_neb; uniform float u_faixa;
+uniform int u_bits; uniform int u_pontilhado;
+in vec2 v_ndc; out vec4 f_cor;
+const float BAYER[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
+void main() {
+    vec4 p = u_inv * vec4(v_ndc, 0.0, 1.0);
+    float t = normalize(p.xyz / p.w).y;  // seno do angulo acima do horizonte
+    vec3 c = t >= 0.0 ? mix(u_horizonte, u_alto, t) : mix(u_horizonte, u_baixo, -t);
+    if (u_faixa > 0.0) c = mix(c, u_neb_cor, u_neb * (1.0 - smoothstep(0.0, u_faixa, abs(t))));
+    if (u_bits > 0) {
+        float niveis = exp2(float(u_bits)) - 1.0;
+        float b = 0.0;
+        if (u_pontilhado == 1) {
+            ivec2 q = ivec2(gl_FragCoord.xy) % 4;
+            b = BAYER[q.y * 4 + q.x] / 16.0 - 0.5;
+        }
+        c = floor(clamp(c, 0.0, 1.0) * niveis + 0.5 + b) / niveis;
+    }
+    f_cor = vec4(clamp(c, 0.0, 1.0), 1.0);
+}
+"""
+
 
 def perspectiva(fov_y: float, aspecto: float, perto: float, longe: float) -> np.ndarray:
     t = 1.0 / math.tan(fov_y / 2)
@@ -231,6 +268,10 @@ class ModernGLRenderer3D(IRenderer3D):
         self._sombra_prog = ctx.program(vertex_shader=_SOMBRA_VERT, fragment_shader=_SOMBRA_FRAG)
         self._sombra_vao = ctx.vertex_array(self._sombra_prog, [(self._quad_vbo, "2f", "in_pos")])
         self._recortes: Dict[int, Tuple["moderngl.Texture", Tuple[float, float]]] = {}  # textura, pe em fracao
+        self._ceu: Optional[Ceu3D] = None
+        self._ceu_prog: Optional["moderngl.Program"] = None  # compilado no primeiro ceu
+        self._ceu_vao: Optional["moderngl.VertexArray"] = None
+        self._proj_giro = np.eye(4)  # projecao x rotacao da camera (sem a posicao): o olhar do ceu
         self._direita = (1.0, 0.0, 0.0)  # a direita da camera, no plano do chao
         self._proximo_id = 1
         self._fbo: Optional["moderngl.Framebuffer"] = None
@@ -282,7 +323,11 @@ class ModernGLRenderer3D(IRenderer3D):
         w, h = self._estilo.resolucao or self._tela
         self._camera = (posicao, alvo, fov_vertical_graus, perto, longe)
         vista = olhar_para(posicao, alvo)
-        self._vp = perspectiva(math.radians(fov_vertical_graus), w / h, perto, longe) @ vista
+        proj = perspectiva(math.radians(fov_vertical_graus), w / h, perto, longe)
+        self._vp = proj @ vista
+        giro = vista.copy()
+        giro[:3, 3] = 0.0
+        self._proj_giro = proj @ giro
         dx, dz = float(vista[0, 0]), float(vista[0, 2])  # a linha "s" da vista: a direita da camera
         n = math.hypot(dx, dz) or 1.0
         self._direita = (dx / n, 0.0, dz / n)
@@ -293,6 +338,32 @@ class ModernGLRenderer3D(IRenderer3D):
     def definir_estilo(self, estilo: Estilo3D) -> None:
         self._estilo = estilo
         self.definir_camera(*self._camera)  # o aspecto pode ter mudado
+
+    def definir_ceu(self, ceu: Optional[Ceu3D]) -> None:
+        self._ceu = ceu
+        if ceu is not None and self._ceu_prog is None:
+            self._ceu_prog = self._ctx.program(vertex_shader=_CEU_VERT, fragment_shader=_CEU_FRAG)
+            self._ceu_vao = self._ctx.vertex_array(self._ceu_prog, [(self._quad_vbo, "2f", "in_pos")])
+
+    def _desenhar_ceu(self) -> None:
+        """O gradiente na tela inteira do quadro 3D, com o z-buffer desligado (nao escreve
+        profundidade: as malhas e recortes do quadro ficam todos na frente)."""
+        c, e, p = self._ceu, self._estilo, self._ceu_prog
+        longe = self._camera[4]
+        neb0, neb1 = e.neblina
+        neb = min(max((longe - neb0) / (neb1 - neb0), 0.0), 1.0) * e.neblina_max  # a neblina no `longe`
+        p["u_inv"].write(_mat(np.linalg.inv(self._proj_giro)))
+        valores = {
+            "u_baixo": c.baixo, "u_horizonte": c.horizonte, "u_alto": c.alto, "u_neb_cor": e.neblina_cor,
+            "u_neb": float(neb), "u_faixa": float(c.faixa_neblina), "u_bits": e.bits_cor,
+            "u_pontilhado": int(e.pontilhado),
+        }
+        for nome, valor in valores.items():
+            if nome in p:
+                p[nome].value = valor
+        self._ctx.disable(moderngl.DEPTH_TEST)
+        self._ctx.disable(moderngl.BLEND)
+        self._ceu_vao.render(moderngl.TRIANGLES)
 
     def _comecar(self) -> None:
         res = self._estilo.resolucao or self._tela
@@ -306,6 +377,8 @@ class ModernGLRenderer3D(IRenderer3D):
             self._res_fbo = res
         self._fbo.use()
         self._fbo.clear(*self._estilo.fundo, 1.0, depth=1.0)
+        if self._ceu is not None:
+            self._desenhar_ceu()
         self._ctx.enable(moderngl.DEPTH_TEST)
         self._ctx.disable(moderngl.CULL_FACE)  # fitas e planos de um lado so tambem aparecem
         self.desenhou = True
@@ -460,7 +533,7 @@ class ModernGLRenderer3D(IRenderer3D):
             self.remover_malha(mid)
         for rid in list(self._recortes):
             self.remover_recorte(rid)
-        for obj in (self._fbo, self._cor, self._quad, self._sombra_vao, self._rec_vao, self._rec_vbo, self._quad_vbo,
-                    self._prog, self._quad_prog, self._rec_prog, self._sombra_prog):
+        for obj in (self._fbo, self._cor, self._quad, self._sombra_vao, self._rec_vao, self._ceu_vao, self._rec_vbo,
+                    self._quad_vbo, self._prog, self._quad_prog, self._rec_prog, self._sombra_prog, self._ceu_prog):
             if obj is not None:
                 obj.release()

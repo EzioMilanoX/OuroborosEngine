@@ -16,7 +16,8 @@ Pecas:
 * `ActionMask` -- as acoes que entram no replay, uma por bit (ate 64): um `int` por quadro.
 * `ReplayRecorder` -- grava (bits, dt[, eixos][, cursor]) em arrays pre-alocados: gravar um
   quadro nao cria objeto (Zero-GC). Cheio, dobra de tamanho (raro, amortizado; ajuste
-  `capacity` para a partida tipica e nunca acontece).
+  `capacity` para a partida tipica e nunca acontece). Com `text=True`, grava tambem o texto
+  digitado (`get_text_input`), so nos quadros em que houve texto.
 * `Replay` -- o que foi gravado + semente + versao do jogo + `meta` (o que o jogo precisar
   para remontar a partida: chefe, arma, dificuldade...). `save`/`load` em JSON (arrays
   comprimidos em base64), escrita atomica pelo `SaveFile`.
@@ -213,13 +214,14 @@ def _unpack(texto: str, dtype: str, shape: Tuple[int, ...]) -> np.ndarray:
 
 class Replay:
     """Uma partida gravada. Os arrays tem `frame_count` linhas; `axes`/`cursor` so existem se
-    foram gravados. Trate como somente-leitura."""
+    foram gravados. `text`: `{quadro: texto digitado}` (so os quadros com texto), ou `None` se
+    o texto nao foi gravado. Trate como somente-leitura."""
 
     def __init__(self, actions: Sequence[str], bits: np.ndarray, dts: np.ndarray, *, seed: int = 0,
                  game_version: str = "", meta: Optional[dict] = None, axis_names: Sequence[str] = (),
                  axes: Optional[np.ndarray] = None, cursor: Optional[np.ndarray] = None,
                  hash_frames: Optional[np.ndarray] = None, hash_values: Optional[np.ndarray] = None,
-                 start_frame: int = 0) -> None:
+                 start_frame: int = 0, text: Optional[Mapping[int, str]] = None) -> None:
         self.mask = ActionMask(actions)
         self.bits = np.asarray(bits, dtype=np.uint64)
         self.dts = np.asarray(dts, dtype=np.float64)
@@ -233,6 +235,11 @@ class Replay:
         self.axes = (np.asarray(axes, dtype=np.float64).reshape(n, len(self.axis_names)) if self.axis_names
                      else np.zeros((n, 0), dtype=np.float64))
         self.cursor = None if cursor is None else np.asarray(cursor, dtype=np.float64).reshape(n, 2)
+        self.text: Optional[Dict[int, str]] = None
+        if text is not None:
+            self.text = {int(f): str(t) for f, t in text.items() if t}
+            if any(not 0 <= f < n for f in self.text):
+                raise ReplayError(f"texto gravado fora do replay (0..{n - 1})")
         self.hash_frames = np.zeros(0, np.int64) if hash_frames is None else np.asarray(hash_frames, np.int64)
         self.hash_values = np.zeros(0, np.uint32) if hash_values is None else np.asarray(hash_values, np.uint32)
         if self.hash_frames.shape != self.hash_values.shape:
@@ -273,7 +280,8 @@ class Replay:
                       axes=self.axes[:n].copy() if self.axis_names else None,
                       cursor=self.cursor[:n].copy() if self.cursor is not None else None,
                       hash_frames=self.hash_frames[manter].copy(), hash_values=self.hash_values[manter].copy(),
-                      start_frame=min(self.start_frame, n))
+                      start_frame=min(self.start_frame, n),
+                      text=None if self.text is None else {f: t for f, t in self.text.items() if f < n})
 
     def window(self, start_frame: int, end_frame: Optional[int] = None) -> "Replay":
         """Um replay para MOSTRAR so os quadros `[start_frame, end_frame)` -- o "rever a
@@ -302,6 +310,8 @@ class Replay:
             d["axis_values"] = _pack(self.axes)
         if self.cursor is not None:
             d["cursor_values"] = _pack(self.cursor)
+        if self.text is not None:  # so quando gravado: o arquivo sem texto e o de antes
+            d["text"] = [[f, t] for f, t in sorted(self.text.items())]
         return d
 
     @classmethod
@@ -325,6 +335,7 @@ class Replay:
                 hash_frames=_unpack(d.get("hash_frames", ""), "int64", (nh,)) if nh else None,
                 hash_values=_unpack(d.get("hash_values", ""), "uint32", (nh,)) if nh else None,
                 start_frame=int(d.get("start_frame", 0)),
+                text=_ler_texto(d["text"]) if "text" in d else None,
             )
         except (KeyError, TypeError) as erro:
             raise ReplayError(f"replay incompleto: {erro}") from None
@@ -348,16 +359,31 @@ class Replay:
         return cls.from_dict(d, expected_game_version)
 
 
+def _ler_texto(linhas) -> Dict[int, str]:
+    """`[[quadro, texto], ...]` do arquivo para o dicionario do `Replay`."""
+    if not isinstance(linhas, list):
+        raise ReplayError("replay invalido: texto gravado nao e uma lista")
+    texto: Dict[int, str] = {}
+    for linha in linhas:
+        if not (isinstance(linha, list) and len(linha) == 2 and isinstance(linha[0], int)
+                and isinstance(linha[1], str)):
+            raise ReplayError(f"replay invalido: linha de texto {linha!r}")
+        texto[linha[0]] = linha[1]
+    return texto
+
+
 # --------------------------------------------------------------------- gravar
 
 
 class ReplayRecorder:
     """Grava uma partida quadro a quadro. `capacity`: quadros pre-alocados (36000 = 10 min a
-    60 qps); `hash_every`: 0 desliga a verificacao de dessincronizacao."""
+    60 qps); `hash_every`: 0 desliga a verificacao de dessincronizacao. `text`: grava tambem o
+    texto digitado (`IInputProvider.get_text_input`), para o jogo em que digitar muda a
+    partida (uma semente, um nome que vira dado); so os quadros com texto ocupam espaco."""
 
     def __init__(self, actions: Sequence[str], *, axes: Sequence[str] = (), cursor: bool = False,
                  capacity: int = 36000, hash_every: int = 0, game_version: str = "", seed: int = 0,
-                 meta: Optional[dict] = None) -> None:
+                 meta: Optional[dict] = None, text: bool = False) -> None:
         self.mask = ActionMask(actions)
         self.axis_names = tuple(axes)
         self._grava_cursor = bool(cursor)
@@ -368,6 +394,7 @@ class ReplayRecorder:
         self._dts = np.zeros(cap, dtype=np.float64)
         self._axes = np.zeros((cap, len(self.axis_names)), dtype=np.float64)
         self._cursor = np.zeros((cap, 2), dtype=np.float64) if self._grava_cursor else None
+        self._texto: Optional[Dict[int, str]] = {} if text else None
         hcap = cap // self.hash_every + 1 if self.hash_every > 0 else 1
         self._hf = np.zeros(hcap, dtype=np.int64)
         self._hv = np.zeros(hcap, dtype=np.uint32)
@@ -379,6 +406,8 @@ class ReplayRecorder:
     def start(self, seed: Optional[int] = None, meta: Optional[dict] = None) -> None:
         """Comeca uma gravacao nova (reaproveita os arrays)."""
         self._n = self._nh = 0
+        if self._texto is not None:
+            self._texto.clear()
         if seed is not None:
             self.seed = int(seed)
         self.meta = dict(meta or {}) if meta is not None else self.meta
@@ -416,6 +445,10 @@ class ReplayRecorder:
         if self._cursor is not None:
             x, y = input_provider.get_cursor_position()
             self._cursor[i, 0], self._cursor[i, 1] = x, y
+        if self._texto is not None:
+            texto = input_provider.get_text_input()
+            if texto:  # quadro sem texto (quase todos) nao cria nada
+                self._texto[i] = texto
         return i
 
     def record_bits(self, bits: int, dt: float) -> int:
@@ -454,6 +487,8 @@ class ReplayRecorder:
             raise ValueError("resume_from: o replay tem outras acoes ou eixos que esta gravacao")
         if (replay.cursor is not None) != (self._cursor is not None):
             raise ValueError("resume_from: um grava o cursor e o outro nao")
+        if (replay.text is not None) != (self._texto is not None):
+            raise ValueError("resume_from: um grava o texto e o outro nao")
         corte = replay.truncated(replay.frame_count if frame is None else frame)
         n = corte.frame_count
         while len(self._bits) < n:
@@ -470,6 +505,9 @@ class ReplayRecorder:
             self._hv = np.resize(self._hv, nh)
         self._hf[:nh] = corte.hash_frames
         self._hv[:nh] = corte.hash_values
+        if self._texto is not None:
+            self._texto.clear()
+            self._texto.update(corte.text)
         self._n, self._nh = n, nh
         self.seed = corte.seed
         self.meta = dict(corte.meta)
@@ -481,7 +519,8 @@ class ReplayRecorder:
                       game_version=self.game_version, meta=self.meta, axis_names=self.axis_names,
                       axes=self._axes[:n].copy() if self.axis_names else None,
                       cursor=self._cursor[:n].copy() if self._cursor is not None else None,
-                      hash_frames=self._hf[:nh].copy(), hash_values=self._hv[:nh].copy())
+                      hash_frames=self._hf[:nh].copy(), hash_values=self._hv[:nh].copy(),
+                      text=None if self._texto is None else {f: t for f, t in self._texto.items() if f < n})
 
 
 # --------------------------------------------------------------------- reproduzir
@@ -499,6 +538,7 @@ class ReplayInputProvider(IInputProvider):
         self._n = len(self._bits)
         self._eixo = {nome: k for k, nome in enumerate(replay.axis_names)}
         self._hashes = replay.hashes()
+        self._texto: Dict[int, str] = replay.text or {}
         self._idx = -1
         self._current = 0
         self._previous = 0
@@ -535,6 +575,10 @@ class ReplayInputProvider(IInputProvider):
         if c is None or not self.has_more():
             return (0.0, 0.0)
         return (float(c[self._idx, 0]), float(c[self._idx, 1]))
+
+    def get_text_input(self) -> str:
+        """O texto gravado neste quadro ("" se nao houve, ou se o replay nao grava texto)."""
+        return self._texto.get(self._idx, "")
 
     def wants_quit(self) -> bool:
         return False
