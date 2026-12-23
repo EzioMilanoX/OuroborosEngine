@@ -17,6 +17,10 @@ Com o plugin de pytest (`pytest_plugins = ["ouroboros.testing.pytest_plugin"]` n
 
 Limite: a troca e no atributo do modulo. Codigo que fez `from time import perf_counter`
 antes guardou a funcao original e passa (o perfil do `World` faz isso de proposito).
+
+`assert_no_allocations(fn, n=1000)` (alias `sem_alocar`, em `allocations`): o Zero-GC medido
+pelo `tracemalloc` (pico, saldo e coletas do `gc` em `n` chamadas), com as linhas que alocaram
+na mensagem de erro.
 """
 from __future__ import annotations
 
@@ -27,7 +31,23 @@ from typing import Iterator, List, Tuple
 
 import numpy as np
 
-__all__ = ["NondeterminismError", "forbid_nondeterminism"]
+from ouroboros.testing.allocations import (
+    AllocationError,
+    AllocationReport,
+    assert_no_allocations,
+    measure_allocations,
+    sem_alocar,
+)
+
+__all__ = [
+    "AllocationError",
+    "AllocationReport",
+    "NondeterminismError",
+    "assert_no_allocations",
+    "forbid_nondeterminism",
+    "measure_allocations",
+    "sem_alocar",
+]
 
 
 class NondeterminismError(AssertionError):

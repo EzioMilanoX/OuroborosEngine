@@ -1,0 +1,28 @@
+{
+  "format": "ouroboros-replay",
+  "format_version": 1,
+  "game_version": "0.7.0",
+  "seed": 0,
+  "meta": {
+    "demo": "rhythm_game",
+    "hash_every": 60,
+    "regravar": "python tools/gravar_replays.py rhythm_game"
+  },
+  "actions": [
+    "confirm",
+    "pause",
+    "lane_0",
+    "lane_1",
+    "lane_2",
+    "lane_3"
+  ],
+  "axes": [],
+  "cursor": false,
+  "frames": 480,
+  "hashes": 8,
+  "start_frame": 0,
+  "bits": "eJxjYIAARig9CiCABQc93AEHDnqkAwEc9FABCjjoUTAyAbXyORPDyAKDxb9DvTwiFYyWX9jBSG2nDFUw0vLtSM/vIyV/cuCgBzsAAPrqAiI=",
+  "dt": "eJztxUENAAAIBKAMl8iMNnYaw8GHZHVdtm3btm3n5wMLGkVf",
+  "hash_frames": "eJxjYIAAGyhdAaW3QOkPUFqHEUJnQOklUBoAbe0DlA==",
+  "hash_values": "eJwBIADf/2nfImWEWR5MAqDEN7dcVZ/cYOmXDK7ZmTf0ZSmgsuK6894QSg=="
+}

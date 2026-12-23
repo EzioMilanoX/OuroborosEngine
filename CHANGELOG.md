@@ -5,7 +5,64 @@ de cada marco e os detalhes técnicos ficam no [ROADMAP.md](ROADMAP.md).
 
 ## Ainda sem versão
 
-Nada por enquanto.
+Proteger os jogos (fase 4 do plano): replays de referência, CI em Linux e Windows rodando também os jogos públicos, "não alocar" medido de verdade e a mesma suíte de contrato para todos os backends. Tudo acréscimo; nenhum jogo precisa mudar.
+
+### Novo: `ouroboros.testing.assert_no_allocations` (alias `sem_alocar`)
+
+- `assert_no_allocations(fn, n=1000, *, warmup=1, max_peak_bytes=0, max_net_bytes=256, max_collections=0, top=8)`:
+  aquece, roda `fn` `n` vezes com o `tracemalloc` ligado e falha se passar do **pico**
+  (a maior alocação temporária, mesmo solta na mesma chamada), do **saldo** (o que ficou alocado)
+  ou das **coletas** do `gc`. Desconta o custo da própria medida e mede duas rodadas, ficando com a
+  menor (o que acontece uma vez só não conta). A mensagem de erro diz as linhas que alocaram numa
+  chamada (por `sys.monitoring`, Python 3.12+) e o topo do `tracemalloc.Snapshot` para o saldo.
+- `measure_allocations(fn, n)` só mede (`AllocationReport`: `peak_bytes`, `net_bytes`, `collections`).
+- O `gc.callbacks` sozinho só via o que passa do limiar do coletor; isto pega o objeto pequeno criado e
+  solto a cada quadro. Pico 0 é Python puro: uma ufunc do numpy, mesmo com `out=`, monta ~100-200 B de
+  argumentos por chamada, e uma fatia cria o objeto da view. Caminho assim passa um `max_peak_bytes`
+  folgado (1 KB) com um comentário; o limite ainda pega o array temporário de verdade.
+- Medido nos caminhos quentes: a colisão 3D (`mover_capsula`, `raycast`, `sobrepoe_esfera`), o
+  `FixedStep`, o `tick_fixed`, gravar e tocar replay não alocam nada; o `world_state_hash` aloca só as
+  views do numpy (~200 B por chamada, a cada N quadros).
+- **Corrigido:** `ReplayRecorder.record` com eixos criava um `enumerate` e uma fatia de array por quadro
+  (~140 B); `NullInputProvider.poll` copiava dois dicionários por quadro. Os dois não alocam mais.
+- **Achado, não corrigido:** a colisão 2D (`CollisionSystem`) aloca arrays temporários do numpy a cada
+  quadro: ~5 MB de pico com 300 entidades na força bruta, ~90 KB com a `UniformGrid` (o laço por célula
+  cria views e inteiros). Não dispara o coletor (array do numpy não é rastreado pelo `gc`), mas aloca.
+
+### Novo: replays de referência das demos
+
+- `tests/replays/`: um replay curto (5 a 8 s, passo fixo de 1/60) do roguelite, do platformer, do jogo
+  de ritmo (do menu à música, com pausa no meio) e do tactics. O teste toca cada um sem janela e confere
+  o `world_state_hash` a cada 60 quadros contra o gravado, dizendo entre quais quadros divergiu e como
+  regravar. Roda com a marca `deterministico`.
+- `python tools/gravar_replays.py [demo...]` regrava (quando a mudança é de propósito);
+  `--conferir` só diz quais mudariam. O roteiro de entrada de cada demo está em `tests/replays/demos.py`.
+- A demo de ritmo segue o relógio do áudio; no replay, a música é simulada (o relógio anda 1/60 s por
+  passo e para na pausa).
+- **Corrigido na demo de ritmo:** o tremor de tela usava o sorteio global e as partículas um gerador sem
+  semente; agora os dois têm semente (`SEMENTE_DO_ENFEITE`), no modo de lanes e no Osu!.
+
+### Novo: a mesma suíte para todos os backends
+
+- `tests/interfaces/test_contrato_das_interfaces.py` congela a lista dos 36 métodos abstratos de cada
+  interface (`IRenderer`, `IRenderer3D`, `IInputProvider`, `IAudioEngine`, `IAudioClock`): método abstrato
+  novo quebra o teste, com a regra 4 na mensagem. E chama cada método público de cada interface contra o
+  nulo, o pygame (SDL dummy), o `ReplayInputProvider` e o GL, conferindo que não explode e devolve o tipo
+  do contrato. Método novo na interface sem chamada no contrato também quebra.
+- O `GLRenderer` precisa de janela com OpenGL e pula com o SDL dummy (passa com
+  `SDL_VIDEODRIVER=windows`); o `IRenderer3D` do GL roda num contexto sem janela e pula só sem OpenGL.
+- **Corrigido:** `ModernGLRenderer3D.ler_pixels()` antes do primeiro quadro levantava `AttributeError`;
+  agora devolve `None`, como o contrato diz.
+
+### CI
+
+- `.github/workflows/ci.yml`: a suíte em `ubuntu-latest` e `windows-latest` (Python 3.12).
+- `.github/workflows/jogos.yml` (novo): em PR e push no main, clona os jogos públicos (BulletHell,
+  Penumbra, Hertz & Beats, Karmabound, Ryoiki, TerrorPS1) e roda o pytest de cada um sem janela, contra
+  a engine do commit (editável por cima) e, só para informar, contra a tag que cada um fixa. Os privados
+  (ImpureBloodline, Biogenia) continuam só no `tools/testar_jogos.ps1`.
+- `tools/deps_do_jogo.py <pasta> [--engine pr|fixada]`: o que um jogo precisa instalar para rodar os
+  testes (do `pyproject.toml` e dos `requirements*.txt`), trocando a engine dele por esta pasta.
 
 ## 0.7.0 (2026-12-23)
 

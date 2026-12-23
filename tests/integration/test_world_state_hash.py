@@ -15,6 +15,7 @@ import pytest
 from ouroboros.bootstrap.replay import world_state_hash
 from ouroboros.core.memory.memory_manager import MemoryManager
 from ouroboros.core.world import World
+from ouroboros.testing import sem_alocar
 
 CORPO = np.dtype([("x", np.float64), ("y", np.float64), ("vida", np.int32), ("brilho", np.float32, (3,))])
 FAISCA = np.dtype([("x", np.float64), ("t", np.float32)])
@@ -161,3 +162,13 @@ def test_hash_por_entidade_nao_dispara_o_coletor():
     finally:
         gc.callbacks.remove(sonda)
     assert coletas == []
+
+
+def test_hash_aloca_so_as_views_do_numpy():
+    """Medido pelo `tracemalloc` (`sem_alocar`): o hash nao copia array; o que aloca sao os
+    objetos de view do numpy (`active_view()`, a fatia de uma linha), ~100-400 B por chamada,
+    feita a cada N quadros. O limite pega a copia de verdade (40 faiscas sao ~500 B)."""
+    w, (heroi, vulto) = _mundo(faiscas=40)
+    sem_alocar(lambda: world_state_hash(w, ("corpo", "faisca")), max_peak_bytes=1024)
+    sem_alocar(lambda: world_state_hash(w, ("corpo", "faisca"), entities=(heroi, vulto),
+                                        fields={"corpo": ("x", "y")}), max_peak_bytes=1024)

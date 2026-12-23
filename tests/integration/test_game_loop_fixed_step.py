@@ -22,6 +22,7 @@ from ouroboros.bootstrap.game_loop import (
 from ouroboros.bootstrap.replay import ReplayInputProvider, ReplayRecorder
 from ouroboros.bootstrap.scene import IScene
 from ouroboros.interfaces.null.null_input_provider import NullInputProvider
+from ouroboros.testing import sem_alocar
 
 DT = 1 / 60
 
@@ -309,3 +310,22 @@ def test_engine_config_fixed_dt(tmp_path):
         _config(tmp_path, fixed_dt=0)
     with pytest.raises(ValueError):
         _config(tmp_path, fixed_dt=-0.01)
+
+
+def test_fixed_step_e_tick_fixed_nao_alocam(world, null_renderer, null_audio_engine):
+    """O mesmo caminho dos dois testes acima, medido pelo `tracemalloc` (`sem_alocar`): nem o
+    objeto pequeno que nunca chega ao coletor."""
+    f = FixedStep(1 / 120, max_steps_per_frame=3)
+    sem_alocar(lambda: (f.advance(0.007), f.alpha))
+
+    loop = GameLoop(world, null_renderer, NullInputProvider(), null_audio_engine, fixed_dt=1 / 120)
+
+    class _Vazia(IScene):
+        def update(self, world, dt):
+            pass
+
+        def render(self, world, renderer):
+            pass
+
+    loop.reset_scenes(_Vazia())
+    sem_alocar(lambda: loop.tick_fixed(0.012))

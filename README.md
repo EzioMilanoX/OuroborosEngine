@@ -104,7 +104,7 @@ campos de `FiltroAscii`, ex.: `{"tamanho_fonte": 10, "area": [0, 0, 960, 500]}`)
 | 2 — Camada de Abstracao (renderer/input/audio, SceneStack, texturas, particulas, screen shake) | `ouroboros.interfaces` + `ouroboros.adapters.pygame_backend` | implementado |
 | 3 — Roguelite (Procedural) | `ouroboros.roguelite` + `games.roguelite` | vertical slice jogavel |
 | 4 — Pipeline de IA (Jogo Musical) | `ouroboros.rhythm` + `games.rhythm_game` | vertical slice jogavel |
-| 5 — Testes Headless | `tests/` | suite completa, roda em CI |
+| 5 — Testes Headless | `tests/` | suite completa, roda no CI em Linux e Windows (com os replays de referencia das demos e a mesma suite de contrato para todos os backends); os jogos publicos rodam contra a engine de cada PR (`.github/workflows/jogos.yml`) |
 | 6 — Platformer (colisao de tiles) | `ouroboros.core.grid2d` + `games.platformer` | vertical slice jogavel |
 | 7 — Turn-based Tactics (grid/pathfinding/turno) | `ouroboros.tactics` + `games.tactics` | vertical slice jogavel; congelado (nenhum jogo usa) |
 | 8 — Card Game (cartas/zonas/efeitos, sem ECS) | `ouroboros.cardgame` + `games.card_game` | vertical slice jogavel; congelado (nenhum jogo usa) |
@@ -114,7 +114,7 @@ campos de `FiltroAscii`, ex.: `{"tamanho_fonte": 10, "area": [0, 0, 960, 500]}`)
 | — Texto digitado (acento, layout, colar; gravado no replay se pedido) e ceu em gradiente no 3D | `interfaces.input_provider` (`get_text_input`), `interfaces.renderer3d` (`definir_ceu`, `Ceu3D`) | prontos, sem jogo usando ainda |
 | — Ferramentas de jogo (registro de sessao, JSON que recarrega, conferir o pacote, painel de perfil) | `bootstrap.session_log`, `bootstrap.live_data`, `bootstrap.bundle_check`, `bootstrap.profile_overlay` | prontas, sem jogo usando ainda |
 | — Perfil por sistema | `core.profiler` + `World.enable_profiling` | pronto, sem jogo usando ainda |
-| — Determinismo vigiado (plugin de pytest) | `ouroboros.testing` | usado pelos testes da engine |
+| — Determinismo vigiado (plugin de pytest) e "nao alocar" medido pelo `tracemalloc` (`assert_no_allocations`/`sem_alocar`) | `ouroboros.testing` | usados pelos testes da engine |
 
 ## Status
 
@@ -150,6 +150,7 @@ pip install -e ".[dev]"            # [ritmo] para a analise de audio offline (li
 pytest tests/ -q                   # sem os testes marcados `lento`; `pytest -m ""` roda tudo
 lint-imports --config tooling/import_linter_contracts.ini
 python tools/bench.py              # benchmark fixo; grava bench/<versao>-<sistema>.json
+python tools/gravar_replays.py     # regrava os replays de referencia das demos (mudanca de proposito)
 ```
 
 Um jogo fixa a engine por tag, sempre do mesmo jeito:

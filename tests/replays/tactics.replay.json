@@ -1,0 +1,28 @@
+{
+  "format": "ouroboros-replay",
+  "format_version": 1,
+  "game_version": "0.7.0",
+  "seed": 0,
+  "meta": {
+    "demo": "tactics",
+    "hash_every": 60,
+    "regravar": "python tools/gravar_replays.py tactics"
+  },
+  "actions": [
+    "move_left",
+    "move_right",
+    "move_up",
+    "move_down",
+    "attack",
+    "end_turn"
+  ],
+  "axes": [],
+  "cursor": false,
+  "frames": 300,
+  "hashes": 5,
+  "start_frame": 0,
+  "bits": "eJxjYCAOMDFQFwx28ziobJ4Alc1ToLJ5o/YOLnsHe/6gdnomFoy0dDDS7GUZYel+pMWvwgDZO1AAAJw5Aak=",
+  "dt": "eJwTFASBifZgapQepUfpUXqUHqVH6VF6lLanlAYA0INrWA==",
+  "hash_frames": "eJxjYIAAGyhdAaW3QOkPUBoAJagCWQ==",
+  "hash_values": "eJzjmWkXemPj7xvuDUWz/sg9nFjqqGkEAG2LCgU="
+}

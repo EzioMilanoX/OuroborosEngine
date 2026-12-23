@@ -522,8 +522,11 @@ class ModernGLRenderer3D(IRenderer3D):
         self._quad.render(moderngl.TRIANGLES)
         self._ctx.disable(moderngl.BLEND)
 
-    def ler_pixels(self) -> np.ndarray:
-        """O ultimo quadro 3D (antes de compor), (altura, largura, 3) uint8, de cima para baixo."""
+    def ler_pixels(self) -> Optional[np.ndarray]:
+        """O ultimo quadro 3D (antes de compor), (altura, largura, 3) uint8, de cima para baixo.
+        `None` antes do primeiro quadro desenhado (ainda nao ha framebuffer)."""
+        if self._fbo is None:
+            return None
         w, h = self._res_fbo
         dados = np.frombuffer(self._fbo.read(components=3), dtype=np.uint8).reshape(h, w, 3)
         return dados[::-1].copy()

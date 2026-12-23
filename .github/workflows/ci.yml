@@ -1,5 +1,10 @@
 name: CI
 
+# A suite da engine em Linux e Windows. Os replays de referencia das demos (tests/replays/)
+# conferem o hash do mundo a cada 60 quadros: diferenca de ponto flutuante entre sistemas
+# aparece aqui, e nao num jogo. Os testes de GL pulam sem OpenGL (o runner nao tem placa).
+# Os jogos que usam a engine rodam em jogos.yml.
+
 on:
   push:
     branches: [main]
@@ -8,7 +13,14 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
     steps:
       - uses: actions/checkout@v4
 

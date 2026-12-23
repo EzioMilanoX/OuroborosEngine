@@ -386,6 +386,7 @@ class ReplayRecorder:
                  meta: Optional[dict] = None, text: bool = False) -> None:
         self.mask = ActionMask(actions)
         self.axis_names = tuple(axes)
+        self._eixos = tuple(enumerate(self.axis_names))
         self._grava_cursor = bool(cursor)
         self.hash_every = int(hash_every)
         self.game_version = str(game_version)
@@ -438,10 +439,10 @@ class ReplayRecorder:
         """Grava o estado ATUAL do input (depois do `poll()` do quadro) e o dt que o
         `world.step` vai usar. Devolve o indice do quadro."""
         i = self.record_bits(self.mask.encode(input_provider), dt)
-        if self.axis_names:
-            linha = self._axes[i]
-            for k, nome in enumerate(self.axis_names):
-                linha[k] = input_provider.get_axis(nome)
+        if self._eixos:
+            eixos = self._axes
+            for k, nome in self._eixos:  # tupla pronta: nem `enumerate` nem fatia por quadro
+                eixos[i, k] = input_provider.get_axis(nome)
         if self._cursor is not None:
             x, y = input_provider.get_cursor_position()
             self._cursor[i, 0], self._cursor[i, 1] = x, y

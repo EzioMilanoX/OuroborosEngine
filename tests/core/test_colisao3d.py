@@ -27,6 +27,7 @@ from ouroboros.core.colisao3d import (
     raycast,
     sobrepoe,
 )
+from ouroboros.testing import sem_alocar
 
 # ===================================================================== primitivas
 
@@ -456,3 +457,16 @@ def test_caminho_quente_nao_dispara_o_coletor():
     finally:
         gc.callbacks.remove(sonda)
     assert sem_lixo == 0
+
+
+def test_caminho_quente_nao_aloca():
+    """O teste acima so ve o que chega ao coletor; aqui o `tracemalloc` (`sem_alocar`) confere
+    que mover e lancar raio nao alocam nada, nem um objeto pequeno solto na mesma chamada."""
+    m, _, _ = _cena_aleatoria(5, n=80)
+    m.definir_relevo(Relevo.de_funcao(lambda x, z: 0.1 * x, -20, 20, -20, 20, 2.0))
+    m.construir()
+    rm, rr = ResultadoMovimento(), ResultadoRaio()
+    pe = (0.0, 0.0, 0.0)
+    sem_alocar(lambda: m.mover_capsula(pe, 1.7, 0.3, (0.01, -0.05, 0.02), resultado=rm))
+    sem_alocar(lambda: m.raycast((0.1, 1.6, 0.2), (1.0, -0.1, 0.5), 30.0, resultado=rr))
+    sem_alocar(lambda: m.sobrepoe_esfera((0.0, 1.0, 0.0), 0.5))

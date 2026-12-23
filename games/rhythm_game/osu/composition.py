@@ -5,6 +5,7 @@
 """Composicao do modo Osu! do Jogo Musical (ROADMAP M15): montagem de uma partida por cima do CompositionRoot generico."""
 from __future__ import annotations
 
+import random
 from pathlib import Path
 from typing import Callable
 
@@ -80,6 +81,9 @@ MISS_SHAKE_CAP = 14.0
 MISS_SHAKE_DURATION_SECONDS = 0.18
 
 SFX_IDS_BY_JUDGMENT = ("judgment_perfect", "judgment_good", "judgment_miss")
+
+# Mesma semente de enfeite do modo de lanes (particulas e tremor fora do sorteio global).
+SEMENTE_DO_ENFEITE = 20260827
 
 
 def _make_on_hit_object_spawned(approach_scale_max: float, approach_seconds: float):
@@ -195,7 +199,8 @@ def _make_on_judgment(particle_storage: ParticleStorage, screen_shake: ScreenSha
     ttl_seconds = np.full(HIT_PARTICLE_COUNT_PER_BURST, HIT_PARTICLE_TTL_SECONDS, dtype=np.float32)
     size = np.full(HIT_PARTICLE_COUNT_PER_BURST, HIT_PARTICLE_SIZE, dtype=np.float32)
     tint_rgba = np.zeros((HIT_PARTICLE_COUNT_PER_BURST, 4), dtype=np.uint8)
-    rng = np.random.default_rng()  # juice de apresentacao -- nao precisa de determinismo
+    # juice de apresentacao, mas com semente: o replay de referencia (tests/replays) toca igual
+    rng = np.random.default_rng(SEMENTE_DO_ENFEITE)
 
     def on_judgment(judgment: Judgment, layer: int, x: float, y: float) -> None:
         if judgment == Judgment.MISS:
@@ -243,7 +248,8 @@ def start_osu_song(
     audio_clock.calibrate_latency(difficulty["output_latency_seconds"])
 
     particle_storage = ParticleStorage(capacity=HIT_PARTICLE_CAPACITY)
-    screen_shake = ScreenShake()
+    tremor = random.Random(SEMENTE_DO_ENFEITE)  # sem o sorteio global (a marca `deterministico`)
+    screen_shake = ScreenShake(rng=lambda: tremor.uniform(-1.0, 1.0))
 
     spawner = OsuSpawnerSystem(
         audio_clock=audio_clock,
