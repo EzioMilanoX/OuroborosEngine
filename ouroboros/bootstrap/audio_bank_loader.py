@@ -41,7 +41,9 @@ def load_audio_bank(audio_engine: IAudioEngine, bank_path: str) -> FrozenSet[str
     `IAudioEngine.load_sound`); `path` relativo e relativo a pasta do banco (o jogo empacotado
     roda de outra pasta), e so cai para a pasta atual se o arquivo nao estiver la. As duas aceitam `"category"` (`sfx`, o padrao, ou `ui`; ver
     `AUDIO_CATEGORIES`), repassada a `IAudioEngine.set_sound_category` -- e o que separa o
-    volume de efeitos do de interface na tela de opcoes.
+    volume de efeitos do de interface na tela de opcoes. E `"spatial": true` passa o som por
+    `IAudioEngine.preparar_espacial` (as variantes abafadas e com atraso entre orelhas de
+    `play_spatial`), depois de registrado.
 
     Valida TODAS as entradas ANTES de registrar qualquer uma (mesmo
     idioma de `ArchetypeLoader.load_and_register_all`): um `type`
@@ -106,6 +108,12 @@ def load_audio_bank(audio_engine: IAudioEngine, bank_path: str) -> FrozenSet[str
                 f"(validas: {list(AUDIO_CATEGORIES)})"
             )
 
+        spatial = definition.get("spatial", False)
+        if not isinstance(spatial, bool):
+            raise AudioBankDefinitionError(
+                f"entrada '{sound_id}' em {bank_path} tem 'spatial' {spatial!r} -- esperado true/false"
+            )
+
         parsed[sound_id] = definition
 
     # Somente apos validar TODAS as entradas e que o audio_engine e efetivamente mutado.
@@ -121,5 +129,7 @@ def load_audio_bank(audio_engine: IAudioEngine, bank_path: str) -> FrozenSet[str
             audio_engine.load_sound(sound_id, _resolve_sound_path(bank_path, definition["path"]))
         if "category" in definition:
             audio_engine.set_sound_category(sound_id, definition["category"])
+        if definition.get("spatial", False):
+            audio_engine.preparar_espacial(sound_id)
 
     return frozenset(parsed.keys())

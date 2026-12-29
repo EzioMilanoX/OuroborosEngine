@@ -17,19 +17,58 @@ from ouroboros.interfaces.renderer import IRenderer, SHAPE_CIRCLE, SHAPE_RING
 
 _TEXT_CACHE_MAX = 512
 _TEXTURE_SCALE_CACHE_MAX = 512
+_CARIMBOS_MAX = 4096
+"""Teto do cache de carimbos de `draw_batch` (cheio, limpa tudo, como os outros caches)."""
+_CARIMBO_LADO_MAX = 32767
+"""Maior lado de um carimbo, em pixels (cabe nos 16 bits da chave)."""
+_BLOCO_FBLITS = 256
+"""Pares (superficie, posicao) por `fblits`. Medido: 5 mil numa lista so disparam ~3 coletas
+do `gc` por quadro; em blocos de 256, nenhuma, e o quadro fica um pouco mais rapido."""
+_INVISIVEL = object()
+"""Carimbo de alfa 0: nao desenha nada."""
+
+
+class _BuffersDoLote:
+    """Os arrays de trabalho de `draw_batch`, alocados uma vez e reaproveitados ate um lote
+    maior que `cap` aparecer (ai dobram)."""
+
+    def __init__(self, cap: int) -> None:
+        self.cap = cap
+        self.indices = np.arange(cap, dtype=np.int64)
+        self.ordem = np.empty(cap, np.int64)
+        self.chave = np.empty(cap, np.int64)
+        self.cor = np.empty(cap, np.int64)
+        self.w = np.empty(cap, np.int64)
+        self.h = np.empty(cap, np.int64)
+        self.x = np.empty(cap, np.int64)
+        self.y = np.empty(cap, np.int64)
+        self.f = np.empty(cap, np.float64)
+        self.meio = np.empty(cap, np.float64)
+        self._juntados: Dict[tuple, np.ndarray] = {}
+
+    def juntar(self, nome: str, origem: np.ndarray, ordem: np.ndarray) -> np.ndarray:
+        """`origem[ordem]` num buffer reaproveitado (o `np.take` com `out` exige o mesmo
+        tipo da origem, entao ha um buffer por nome e tipo)."""
+        chave = (nome, origem.dtype)
+        buf = self._juntados.get(chave)
+        if buf is None:
+            buf = self._juntados[chave] = np.empty(self.cap, origem.dtype)
+        destino = buf[:len(ordem)]
+        np.take(origem, ordem, out=destino)
+        return destino
 
 
 class PygameRenderer(IRenderer):
     """
     Implementacao de `IRenderer` sobre `pygame.display`/`pygame.draw`.
 
-    Nota honesta sobre "batch": `draw_batch` cruza a fronteira core->
-    adapter em UMA UNICA chamada por frame (o que evita N chamadas
-    Python de gameplay para o backend), mas internamente ainda emite um
-    comando de desenho por sprite -- a API 2D por software do pygame
-    nao expoe instanced/batched draw calls verdadeiros. Isso nao viola a
-    Constituicao: a Regra 1 (Zero-GC) regula o loop de GAMEPLAY, nao o
-    adapter de apresentacao.
+    Nota sobre "batch": `draw_batch` cruza a fronteira core->adapter em
+    UMA UNICA chamada por frame e desenha com carimbos: cada (forma ou
+    textura, tamanho, cor) e renderizada uma vez numa superficie em
+    cache e o lote sai em `fblits`, com as contas por entidade em numpy
+    sobre arrays pre-alocados. Medido em 5 mil balas 960x540: ~7,0 ms
+    antes e ~1,4 ms depois (opacas); ~11,4 e ~1,6 ms (alfa 128).
+    `draw_effects` ainda desenha uma forma por vez.
 
     Formas (ROADMAP M1): sem pipeline de texturas ainda, `texture_ids`/
     `kinds` resolve formas primitivas (SHAPE_RECT/SHAPE_CIRCLE/SHAPE_RING)
@@ -78,6 +117,11 @@ class PygameRenderer(IRenderer):
         # Modo ASCII (ROADMAP M22): criado no primeiro uso; filtro desligado por padrao.
         self._ascii: Optional[DesenhistaAscii] = None
         self._filtro_ascii: Optional[FiltroAscii] = None
+        # Carimbos de `draw_batch`: {forma ou textura: {chave: superficie}}.
+        self._lote: Optional[_BuffersDoLote] = None
+        self._carimbos: Dict[int, Dict[int, object]] = {}
+        self._n_carimbos = 0
+        self._lista_blits: list = []
 
     def initialize(self, width: int, height: int, title: str) -> None:
         pygame.init()
@@ -97,6 +141,7 @@ class PygameRenderer(IRenderer):
         # escaladas/espelhadas guardadas da imagem antiga -- senao a tela mostra a velha para sempre
         self._texture_scale_cache = {k: v for k, v in self._texture_scale_cache.items()
                                      if not (k[0] == texture_id or (k[0] == "ui" and k[1] == texture_id))}
+        self._carimbos.pop(texture_id, None)
 
     def set_camera_offset(self, dx: float, dy: float) -> None:
         self._cam_dx = dx
@@ -121,20 +166,125 @@ class PygameRenderer(IRenderer):
         layer_z: np.ndarray,
         count: int,
     ) -> None:
-        if count == 0:
+        """Carimbos: cada (forma ou textura, largura, altura, cor) vira uma superficie
+        pronta uma vez so (`_carimbo`), e o lote inteiro sai em `fblits` na ordem das camadas.
+        As contas por entidade (ordem, tamanho, canto, chave do carimbo) sao feitas em numpy,
+        em arrays pre-alocados que so crescem; sobra em Python so a busca do carimbo no
+        dicionario. A ordem e a do `argsort` estavel por `layer_z`: chave `camada * cap +
+        indice`, ordenada no lugar. Rotacao continua ignorada, como sempre foi aqui."""
+        if count <= 0:
             return
-        draw_order = np.argsort(layer_z[:count], kind="stable")
-        cam_dx, cam_dy = self._cam_dx, self._cam_dy
-        for i in draw_order:
-            i = int(i)
-            x = float(positions_xy[i, 0]) + cam_dx
-            y = float(positions_xy[i, 1]) + cam_dy
-            width = max(1, int(8 * max(float(scales_xy[i, 0]), 0.01)))
-            height = max(1, int(8 * max(float(scales_xy[i, 1]), 0.01)))
-            self._draw_shape(
-                int(texture_ids[i]), x, y, width, height,
-                int(tint_rgba[i, 0]), int(tint_rgba[i, 1]), int(tint_rgba[i, 2]), int(tint_rgba[i, 3]),
-            )
+        b = self._lote
+        if b is None or b.cap < count:
+            b = self._lote = _BuffersDoLote(max(count, 2 * (b.cap if b else 0), 1024))
+        n, cap = count, b.cap
+        ordem, chave = b.ordem[:n], b.chave[:n]
+        f, meio, w, h, x, y = b.f[:n], b.meio[:n], b.w[:n], b.h[:n], b.x[:n], b.y[:n]
+        # ordem por camada, estavel: chave unica camada * cap + indice, ordenada no lugar
+        np.copyto(chave, layer_z[:n], casting="unsafe")
+        chave *= cap
+        chave += b.indices[:n]
+        chave.sort()
+        np.remainder(chave, cap, out=ordem)
+        # tamanho: max(1, int(8 * max(escala, 0.01))), como no desenho de uma forma so
+        for eixo, inteiro in ((0, w), (1, h)):
+            np.copyto(f, b.juntar("escala", scales_xy[:, eixo], ordem), casting="unsafe")
+            np.maximum(f, 0.01, out=f)
+            f *= 8.0
+            np.minimum(f, _CARIMBO_LADO_MAX, out=f)
+            np.copyto(inteiro, f, casting="unsafe")
+            np.maximum(inteiro, 1, out=inteiro)
+        # canto superior esquerdo: int(x + camera - largura / 2)
+        for eixo, desloc, lado, canto in ((0, self._cam_dx, w, x), (1, self._cam_dy, h, y)):
+            np.copyto(f, b.juntar("pos", positions_xy[:, eixo], ordem), casting="unsafe")
+            f += desloc
+            np.copyto(meio, lado, casting="unsafe")
+            meio *= 0.5
+            f -= meio
+            np.copyto(canto, f, casting="unsafe")
+        # chave do carimbo: largura << 48 | altura << 32 | a << 24 | b << 16 | g << 8 | r
+        np.copyto(chave, w, casting="unsafe")
+        chave <<= 16
+        chave |= h
+        cor = b.cor[:n]
+        for canal in (3, 2, 1, 0):
+            chave <<= 8
+            np.copyto(cor, b.juntar("cor", tint_rgba[:, canal], ordem), casting="unsafe")
+            chave |= cor
+        np.copyto(cor, b.juntar("tex", texture_ids, ordem), casting="unsafe")
+        self._desenhar_carimbos(chave.tolist(), cor.tolist(), x.tolist(), y.tolist())
+
+    def _desenhar_carimbos(self, chaves, formas, xs, ys) -> None:
+        """O laco que sobra em Python: achar (ou criar) o carimbo e juntar os pares para o
+        `fblits`, que vai em blocos de `_BLOCO_FBLITS` -- uma lista de milhares de tuplas
+        vivas ao mesmo tempo dispara o coletor de lixo; blocos pequenos, nao."""
+        carimbos = self._carimbos
+        invisivel = _INVISIVEL
+        fblits = self._surface.fblits
+        lista = self._lista_blits
+        anexar = lista.append
+        bloco = _BLOCO_FBLITS
+        por_forma = None
+        forma_atual = None
+        for k, forma, px, py in zip(chaves, formas, xs, ys):
+            if forma != forma_atual:
+                forma_atual = forma
+                por_forma = carimbos.get(forma)
+                if por_forma is None:
+                    por_forma = carimbos[forma] = {}
+            s = por_forma.get(k)
+            if s is None:
+                s = por_forma[k] = self._carimbo(forma, k)
+            if s is not invisivel:
+                anexar((s, (px, py)))
+                if len(lista) >= bloco:
+                    fblits(lista)
+                    lista.clear()
+        if lista:
+            fblits(lista)
+            lista.clear()
+
+    def _carimbo(self, forma: int, chave: int):
+        """A superficie pronta de uma forma/textura num tamanho e numa cor (a `chave` de
+        `draw_batch`). Alfa 0 devolve `_INVISIVEL`. O cache tem teto: cheio, limpa tudo."""
+        self._n_carimbos += 1
+        if self._n_carimbos > _CARIMBOS_MAX:
+            self._carimbos.clear()
+            self._n_carimbos = 1
+        largura, altura = (chave >> 48) & 0xFFFF, (chave >> 32) & 0xFFFF
+        r, g, b, a = chave & 255, (chave >> 8) & 255, (chave >> 16) & 255, (chave >> 24) & 255
+        if a <= 0:
+            return _INVISIVEL
+        textura = self._textures.get(forma)
+        if textura is not None:
+            s = pygame.transform.scale(textura, (largura, altura))
+            if (r, g, b) != (255, 255, 255):
+                s.fill((r, g, b, 255), special_flags=pygame.BLEND_RGBA_MULT)
+            if a < 255:
+                s.set_alpha(a)
+            return s
+        redonda = forma in (SHAPE_CIRCLE, SHAPE_RING)
+        if a >= 255 and not redonda:              # retangulo opaco: copia direta
+            s = pygame.Surface((largura, altura))
+            s.fill((r, g, b))
+            return s
+        if a >= 255:                              # redonda opaca: chave de cor, sem alfa por pixel
+            s = pygame.Surface((largura, altura))
+            fundo = (255, 0, 255) if (r, g, b) != (255, 0, 255) else (0, 255, 0)
+            s.fill(fundo)
+            s.set_colorkey(fundo, pygame.RLEACCEL)
+            cor = (r, g, b)
+        else:                                     # translucida: alfa por pixel
+            s = pygame.Surface((largura, altura), pygame.SRCALPHA)
+            cor = (r, g, b, a)
+        if not redonda:
+            s.fill(cor)
+        elif forma == SHAPE_CIRCLE:
+            pygame.draw.circle(s, cor, (largura // 2, altura // 2), max(1, largura // 2))
+        else:
+            raio = max(1, largura // 2)
+            pygame.draw.circle(s, cor, (largura // 2, altura // 2), raio, max(2, raio // 6))
+        return s
 
     def draw_effects(
         self,
@@ -477,6 +627,27 @@ class PygameRenderer(IRenderer):
     def end_frame(self) -> None:
         self._aplicar_filtro_ascii()
         pygame.display.flip()
+
+    def ler_quadro(self, destino: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
+        """Copia a tela (a superficie de desenho, que no pygame continua com o quadro depois
+        do `flip`, ja com o filtro ASCII se ligado). None antes de `initialize`."""
+        superficie = self._surface
+        if superficie is None:
+            return None
+        w, h = superficie.get_size()
+        if destino is None:
+            destino = np.empty((h, w, 3), np.uint8)
+        elif destino.shape != (h, w, 3) or destino.dtype != np.uint8:
+            raise ValueError(f"ler_quadro: destino deve ser ({h}, {w}, 3) uint8, nao {destino.shape} {destino.dtype}")
+        if superficie.get_bytesize() in (3, 4):
+            pixels = pygame.surfarray.pixels3d(superficie)  # vista (largura, altura, 3), sem copia
+            try:
+                np.copyto(destino, pixels.transpose(1, 0, 2))
+            finally:
+                del pixels  # destrava a superficie
+        else:  # 8/16 bits: o pygame converte
+            np.copyto(destino, pygame.surfarray.array3d(superficie).transpose(1, 0, 2))
+        return destino
 
     def get_viewport_size(self) -> Tuple[int, int]:
         return (self._width, self._height)

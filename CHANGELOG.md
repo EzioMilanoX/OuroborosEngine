@@ -5,6 +5,41 @@ de cada marco e os detalhes técnicos ficam no [ROADMAP.md](ROADMAP.md).
 
 ## Ainda sem versão
 
+Ferramentas, som e desempenho (onda 2, 2026-12-28): captura de quadros, som abafado com atraso entre as orelhas, relógio de áudio suavizado, painel de ajuste, guia e referência da API, e dois ganhos medidos no desenho. Tudo acréscimo; nenhum jogo precisa mudar.
+
+### Novo: captura de quadros
+
+- `IRenderer.ler_quadro(destino=None)` (não abstrato, padrão `None`): o último quadro apresentado em `(altura, largura, 3)` uint8 RGB, de cima para baixo; com `destino`, reaproveita o array e não aloca. O nulo devolve preto; o pygame copia a tela (com o filtro ASCII, se ligado); o GL compõe de novo o 3D e a camada 2D fora da tela.
+- `ouroboros.bootstrap.gravar_quadros`: `GravadorDeQuadros` manda os quadros ao FFmpeg por pipe numa thread (buffers pré-alocados girando numa fila); sem FFmpeg, PNGs numerados e o comando para juntá-los depois. `gravar_replay(loop, fonte, destino, a_cada=1)` toca um replay em passo fixo e grava cada quadro, sem engasgo porque não é tempo real. A flag `--gravar-quadros` fica com cada jogo (exemplo no docstring).
+
+### Novo: som abafado e atraso entre as orelhas
+
+- `play_spatial(id, volume, pan, abafar=0.0)` e `IAudioEngine.preparar_espacial(id)` (no banco JSON, `"spatial": true`). Só o som preparado ganha variantes, calculadas no carregamento: 3 níveis de passa-baixa (4000, 1600 e 700 Hz, chute; o de 700 Hz é o filtro do TerrorPS1) e atraso de até 29 amostras (~0,65 ms) na orelha do outro lado, em 2 degraus. Tocar não aloca. Custo: 19 cópias por som preparado (1 s estéreo ≈ 3,3 MB).
+- `PygameAudioEngine(niveis_abafar=..., degraus_atraso=...)`.
+- **Corrigido:** `play_one_shot` herdava o pan deixado no canal por um `play_spatial`; `play_spatial` saía multiplicado pelo volume do último `play_one_shot` do mesmo som; cada disparo criava um objeto `Channel`.
+
+### Mudou: o relógio de áudio do pygame é suavizado
+
+- Medido com WASAPI e DirectSound: o `get_pos()` tem serrote de ±6 ms e volta no tempo ~14 vezes por segundo. Um filtro alfa-beta sobre `perf_counter` deixa o relógio 3 a 5 vezes mais liso, nunca volta dentro de uma reprodução e tem atraso médio abaixo de 1 ms (a calibração de latência dos jogos não muda). Salto acima de 100 ms (engasgo, laço da faixa) é seguido direto.
+
+### Novo: painel de ajuste
+
+- `ouroboros.bootstrap.ajustes`: `Ajustes.registrar("dano", 0, 100, passo=1)`, leitura por `ajustes["dano"]`, nome com ponto vira seção no JSON, `salvar` atômico mantendo o resto do arquivo, `vigiar(live_data)` para o arquivo editado à mão. `PainelAjustes` (F1 abre, setas escolhem e mudam, F5 salva; sem alocar no quadro parado), `CenaAjustes`, `BINDINGS_SUGERIDOS` e `disponivel()` (falso no executável).
+
+### Novo: guia, referência e modelo de jogo
+
+- `docs/guia.md`, "do zero ao primeiro jogo", conferido pela suíte (`tests/integration/test_guia.py` roda o código do guia).
+- `python tools/gerar_docs.py` gera a referência da API pelo pdoc em `docs/api/` (extra opcional `[docs]`); o CI sobe a referência como artefato.
+- O modelo de jogo sobre a engine fica em `PersonalProjects/_templates/python-ouroboros` (fora deste repositório).
+
+### Mais rápido
+
+- `PygameRenderer.draw_batch` com carimbos em cache e `fblits` em blocos, e a ordem por camada sem `argsort`: `balas` 7375 → 1541 µs, `balas_translucidas` 12013 → 1827 µs, sem coletas de lixo. Opacos de tamanho ímpar podem deslocar 1 px; rotação continua ignorada, como antes.
+- A camada 2D do `GLRenderer` sobe direto da memória do pygame (sem `tobytes`; o y é invertido no shader): 2112 → 818 µs no fim de quadro. O retângulo sujo foi medido e descartado (achar o retângulo custava mais do que economizava com HUD nos cantos).
+- `tools/bench.py`: cena nova `camada_2d`, e o bench tira o processo do modo de eficiência do Windows 11, que jogava as medidas para os núcleos lentos (saltos de 7 para 45 ms).
+
+### Proteger os jogos (fase 4)
+
 Proteger os jogos (fase 4 do plano): replays de referência, CI em Linux e Windows rodando também os jogos públicos, "não alocar" medido de verdade e a mesma suíte de contrato para todos os backends. Tudo acréscimo; nenhum jogo precisa mudar.
 
 ### Novo: `ouroboros.testing.assert_no_allocations` (alias `sem_alocar`)

@@ -1,0 +1,54 @@
+[
+ [
+  "2026-12-15",
+  "Brainstorm do Claude: 28 ideias nas quatro frentes, juntando os pedidos de engine dos planos dos lotes 2 e 3. Os achados: os pedidos se repetem (passo fixo, cortar replay e hash por entidade; registro de sessão em quatro jogos; captura para trailer em três); cinco módulos não têm jogo; cada jogo fixa a engine de um jeito; a librosa é obrigatória para os oito. 768 testes passando (5 min 22 s)."
+ ],
+ [
+  "2026-12-15",
+  "Resposta do Gemini juntada: 33 ideias vivas e 3 descartadas (superfícies reaproveitadas, sorteio obrigatório no World, vídeo na memória). Conferido no código: o moderngl já é opcional; a librosa só é importada pela análise offline; o mixer abre com 8 canais e só o TerrorPS1 pede 32; as interfaces têm 41 métodos abstratos originais. Nada implementado ainda."
+ ],
+ [
+  "2026-12-15",
+  "Fase 1 feita, menos a decisão dos módulos sem jogo: os oito jogos fixam a v0.5.0 por tag (o BulletHell e o ImpureBloodline deixaram o wheel), librosa no extra [ritmo], mixer com 32 canais, tools/bench.py com a referência da 0.5.0 e testes lentos marcados (o dia a dia caiu de 4 min 51 s para 1 min 20 s). 773 testes da engine e os oito jogos passando. Sem commit."
+ ],
+ [
+  "2026-12-15",
+  "Módulos sem jogo decididos: os cinco ficam onde estão. Táticas e cartas congeladas (só correção até um jogo adotar), marcadas no README e no ROADMAP; ModifierStack, projeções e ASCII seguem no núcleo. Fase 1 concluída. Sem commit."
+ ],
+ [
+  "2026-12-15",
+  "As sete ideias baratas e de efeito 4 feitas na engine, sem jogo adotando ainda: cortar o replay (truncated, window, resume_from), determinismo vigiado (ouroboros.testing, marca deterministico, NPY002 e banned-api no ruff; o S311 ficou de fora porque acusa random.Random(semente)), volume por categoria (master, music, sfx, ui, com category no banco JSON), registro de sessão (SessionLog), JSON que recarrega (LiveData), perfil por sistema (World.enable_profiling + ProfileOverlay) e empacotamento conferido (bundle_check, --conferir-pacote, modelo de .spec). 793 testes no dia a dia, ruff e os três contratos de import passando. Sem commit."
+ ],
+ [
+  "2026-12-15",
+  "Sobra da fase 1 resolvida: o build do executável do Hertz & Beats instalava a engine por um wheel gerado da pasta irmã; agora instala pela tag (requirements-engine.txt, --no-deps), como o BulletHell e o ImpureBloodline. tools/build_engine_wheel.ps1 removido. Build não rodado (sobrescreveria o dist/). Sem commit."
+ ],
+ [
+  "2026-12-16",
+  "Release v0.6.0 publicada (PR #2, tag v0.6.0): tudo o que estava em \"Ainda sem versão\". pytest -m \"\" com 803 testes, ruff e os 3 contratos de import passando; CI do PR passou. Um teste do painel de perfil dependia de 2 ms exatos e falhou com a máquina carregada: passou a comparar com o tempo medido. Os 8 jogos trocaram a fixação para @v0.6.0; os comentários do --no-deps nos builds do ImpureBloodline e do Hertz & Beats foram atualizados (a librosa deixou de vir junto)."
+ ],
+ [
+  "2026-12-22",
+  "Release v0.6.1 publicada (PR #3, tag v0.6.1): o banco de áudio resolve o caminho do arquivo ao lado do JSON (no executável, o som dependia da pasta de onde o jogo abria) e SessionLog.event recusa os campos tipo e sessao. pytest -m \"\" com 805 testes, ruff e os 3 contratos de import passando; CI do PR passou. Os 8 jogos fixam a v0.6.1, os testes de todos passam e o trabalho de cada um foi commitado no branch trabalho-2026-12 (sem push)."
+ ],
+ [
+  "2026-12-22",
+  "Fase 2 do plano, as duas ideias: passo fixo opcional no GameLoop (fixed_dt no construtor, set_fixed_step ou \"fixed_dt\" no JSON; FixedStep com acumulador em 0,25 s e teto de passos por quadro; alpha para interpolar; poll da entrada por passo, para o aperto valer num passo só e o replay andar junto) e world_state_hash com entities= e fields= (na ordem do id; sem recorte, o hash de antes bit a bit). Sem fixed_dt, run() e tick_once são os de antes. pytest -m \"\" de 805 para 833 testes, ruff e os 3 contratos de import passando. Nenhum jogo mexido; testar_jogos.ps1 não rodado aqui. Sem versão nova e sem commit."
+ ],
+ [
+  "2026-12-23",
+  "Fase 3 do plano, duas ideias: entrada de texto e céu em gradiente no 3D. Texto: IInputProvider.get_text_input() (não abstrato, default \"\"; o nome segue o resto do input em inglês, não o texto_digitado() da ideia); o pygame junta os TEXTINPUT do quadro (acento, layout, IME) e o Ctrl+V cola da área de transferência só o imprimível; NullInputProvider.type_text para testes (vale num poll só); ReplayRecorder(..., text=True) grava o texto só nos quadros com texto e o ReplayInputProvider devolve no mesmo quadro, acompanhando truncated, window e resume_from (sem text=True o arquivo é o de antes). Céu: IRenderer3D.definir_ceu(Ceu3D(baixo, horizonte, alto, faixa_neblina=0.15)) (não abstrato, default no-op; None volta ao fundo liso); no GL, passe de tela cheia antes das malhas, sem z-buffer, com a cor pela direção do olhar, a faixa do horizonte indo para a neblina_cor na proporção em que a neblina chega ao longe, e os mesmos bits e pontilhado do estilo. Sem definir_ceu e sem texto, nada muda. pytest -m \"\" de 833 para 857 testes, ruff e os 3 contratos de import passando. Nenhum jogo mexido; testar_jogos.ps1 não rodado aqui. Sem versão nova e sem commit."
+ ],
+ [
+  "2026-12-23",
+  "Release v0.7.0 publicada (PR #4, tag v0.7.0): passo fixo opcional no GameLoop e FixedStep, world_state_hash por entidade/campo, texto digitado na entrada (get_text_input, também no replay) e céu em gradiente no 3D (definir_ceu). 857 testes com pytest -m \"\", ruff e os 3 contratos de import; CI do PR passou. O Penumbra é o primeiro a usar: a fita do eco anda no FixedStep e corta com Replay.truncated. Os 8 jogos fixam a v0.7.0 e passam nos testes."
+ ],
+ [
+  "2026-12-23",
+  "Fase 4 concluída (PR #5, sem versão nova): replays de referência de roguelite, platformer, ritmo e tactics tocados sem janela com o hash conferido a cada 60 quadros (a demo de ritmo ganhou semente no tremor e nas partículas); CI em Linux e Windows, e o jogos.yml rodando o pytest dos 6 jogos públicos contra a engine do commit e contra a tag que cada um fixa; assert_no_allocations/sem_alocar pelo tracemalloc (no 3.12, folga de 512 B para objetos do interpretador); contrato das interfaces com os 36 abstratos congelados e cada método em cada backend. O CI pegou duas coisas na primeira rodada: o pico de alocação do 3.12 e um teste do Hertz & Beats com hash do áudio que só vale no Windows (corrigido no Hertz). Achado e não corrigido: a colisão 2D cria temporários numpy por quadro (~90 KB com a UniformGrid). 1050 testes; os replays dão o mesmo hash em Linux e Windows."
+ ],
+ [
+  "2026-12-28",
+  "Onda 2 sem o dono (sem versão nova, sem commit): captura de quadros (IRenderer.ler_quadro nos três backends e gravar_quadros com FFmpeg por pipe ou PNGs); som abafado (3 níveis) e atraso entre as orelhas, calculados no carregamento só para o som preparado; relógio do pygame suavizado (medido: o get_pos voltava no tempo ~14 vezes por segundo; filtrado fica 3 a 5 vezes mais liso e nunca volta); painel de ajuste (Ajustes, PainelAjustes, CenaAjustes); modelo de jogo sobre a engine (_templates/novo-ouroboros.ps1, jogo de teste gerado, testado e empacotado); guia \"do zero ao primeiro jogo\" conferido pela suíte e referência pelo pdoc. Experimentos medidos: carimbos no draw_batch ficaram (balas ×4,8, translúcidas ×6,6); o retângulo sujo da camada 2D foi descartado e trocado pelo upload direto da memória do pygame (×2,6). O bench saiu do modo de eficiência do Windows. 1129 testes."
+ ]
+]

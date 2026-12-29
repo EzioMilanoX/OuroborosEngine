@@ -37,3 +37,28 @@ jobs:
 
       - name: Verificar contratos de camadas (import-linter)
         run: lint-imports --config tooling/import_linter_contracts.ini
+
+  # A referencia da API pelas docstrings (pdoc), para baixar como artefato do CI. O exemplo do
+  # guia (docs/guia.md) roda na suite acima (tests/integration/test_guia.py).
+  docs:
+    runs-on: ubuntu-latest
+    env:
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar a engine com o pdoc (extra docs) e o 3D (extra gl)
+        run: pip install -e ".[docs,gl]"
+
+      - name: Gerar a referencia da API
+        run: python tools/gerar_docs.py --saida api
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: referencia-da-api
+          path: api/

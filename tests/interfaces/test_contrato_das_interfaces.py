@@ -220,6 +220,8 @@ CHAMADAS_RENDERER: Dict[str, Chamada] = {
                                _nada),
     "draw_ui_rect": Chamada(lambda b, c: ((2.0, 2.0, 10.0, 6.0, (0, 0, 255, 100)), {}), _nada),
     "load_font": Chamada(_fonte, _nada),
+    "ler_quadro": Chamada(_sem_args, lambda r: r is None or (isinstance(r, np.ndarray) and r.dtype == np.uint8
+                                                             and r.shape == (_ALTURA, _LARGURA, 3))),
     "renderer_3d": Chamada(_sem_args, _r3d),
     "set_ascii_filter": Chamada(lambda b, c: ((FiltroAscii(tamanho_fonte=8),), {}), _nada),
     "set_camera_offset": Chamada(lambda b, c: ((3.0, -2.0), {}), _nada),
@@ -277,7 +279,8 @@ CHAMADAS_AUDIO: Dict[str, Chamada] = {
     "resume_track": Chamada(_pausada, _nada),
     "load_sound": Chamada(_som, _nada),
     "play_one_shot": Chamada(_com_som, _nada),
-    "play_spatial": Chamada(lambda b, c: (_com_som(b, c)[0], {"volume": 0.5, "pan": -0.5}), _nada),
+    "play_spatial": Chamada(lambda b, c: (_com_som(b, c)[0], {"volume": 0.5, "pan": -0.5, "abafar": 0.6}), _nada),
+    "preparar_espacial": Chamada(lambda b, c: (_com_som(b, c)[0], {}), _nada),
     "get_clock": Chamada(_sem_args, lambda r: isinstance(r, IAudioClock)),
     "get_volume": Chamada(lambda b, c: (("sfx",), {}), _numero),
     "set_volume": Chamada(lambda b, c: (("music", 0.5), {}), _nada),

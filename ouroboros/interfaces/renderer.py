@@ -189,6 +189,17 @@ class IRenderer(ABC):
         Default: None."""
         return None
 
+    def ler_quadro(self, destino: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
+        """O ultimo quadro apresentado, como o jogador viu (com 3D, a UI 2D por cima): array
+        `(altura, largura, 3)` uint8 RGB, de cima para baixo, na resolucao logica de
+        `initialize`. Chame depois do `end_frame`. Para gravar video
+        (`ouroboros.bootstrap.gravar_quadros`) e para teste de imagem; nao e de gameplay.
+
+        `destino`: um array `(altura, largura, 3)` uint8 para reaproveitar entre quadros (sem
+        alocar um novo a cada leitura); e preenchido e devolvido. Tamanho errado levanta
+        `ValueError`. Default: None (backend que nao sabe ler o quadro)."""
+        return None
+
     def set_camera_offset(self, dx: float, dy: float) -> None:
         """Deslocamento aplicado as posicoes de draw_batch (screen shake).
         Nao afeta draw_text/draw_ui_rect. Default: no-op."""

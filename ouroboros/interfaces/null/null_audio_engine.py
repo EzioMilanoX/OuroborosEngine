@@ -26,6 +26,8 @@ class NullAudioEngine(IAudioEngine):
         self._loaded_sounds = {}
         self._registered_tones = {}
         self._track_volume = 1.0
+        self._spatial_played = []
+        self._espaciais = set()
         self.mix = AudioMix()
 
     def load_track(self, track_id: str, file_path: str) -> None:
@@ -64,6 +66,18 @@ class NullAudioEngine(IAudioEngine):
         """Registra `(sound_id, volume pedido)`; o volume efetivo, com as categorias, sai de
         `effective_volume`."""
         self._one_shots_played.append((sound_id, volume))
+
+    def play_spatial(self, sound_id: str, volume: float = 1.0, pan: float = 0.0, abafar: float = 0.0) -> None:
+        """Registra `(sound_id, volume, pan, abafar)` em `_spatial_played` e, como antes, o
+        disparo em `_one_shots_played` (teste de jogo que ja conferia ali continua valendo)."""
+        self._spatial_played.append((sound_id, volume, pan, abafar))
+        self.play_one_shot(sound_id, volume)
+
+    def preparar_espacial(self, sound_id: str) -> None:
+        """Registra o som em `_espaciais`; `KeyError` se ele nao foi carregado (como o pygame)."""
+        if sound_id not in self._loaded_sounds and sound_id not in self._registered_tones:
+            raise KeyError(f"som {sound_id!r} nao carregado: chame load_sound/register_tone antes")
+        self._espaciais.add(sound_id)
 
     def set_volume(self, category: str, volume: float) -> None:
         self.mix.set_volume(category, volume)

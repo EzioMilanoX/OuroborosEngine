@@ -16,10 +16,13 @@ com o JSON mais recente do mesmo sistema que ja estiver em `bench/`; o que ficar
 mais lento na mediana sai marcado.
 
 Compare so medicoes da mesma maquina: de uma maquina para outra (ou no CI compartilhado) o
-ruido e maior que a diferenca que se quer ver. Rode com a maquina parada: logo depois de uma
-bateria longa de testes, as cenas de CPU ja sairam ~8x mais lentas todas de uma vez -- se tudo
-piorar junto, espere e rode de novo antes de acreditar. A cena 3D precisa da ModernGL e de OpenGL 3.3;
-sem eles ela e pulada.
+ruido e maior que a diferenca que se quer ver. Rode com a maquina parada. No Windows 11 o
+benchmark desliga o "modo de eficiencia" do processo (EcoQoS, `_sem_economia_de_energia`): um
+processo de console sem janela em primeiro plano e sem audio aberto cai nos nucleos lentos, e
+TUDO saia ~5x mais lento de uma vez, ate um laco Python puro -- era isso, e nao uma bateria de
+testes rodando antes, que fazia as cenas de CPU saltarem de 7 para 45 ms entre uma rodada e
+outra. Se tudo piorar junto mesmo assim, espere e rode de novo antes de acreditar. As cenas de GL (floresta e
+camada_2d) precisam da ModernGL e de OpenGL 3.3; sem eles sao puladas.
 """
 from __future__ import annotations
 
@@ -204,6 +207,37 @@ def _cena_floresta() -> Tuple[Quadro, Callable[[], None]]:
     return quadro, fim
 
 
+def _cena_camada_2d() -> Tuple[Quadro, Callable[[], None]]:
+    """O fim de quadro do `GLRenderer` com um HUD (dois paineis em cantos opostos e texto): a
+    camada 2D de 960x540 subindo para a placa e composta, sem 3D (contexto ModernGL sem janela;
+    o `flip` da janela fica de fora)."""
+    import moderngl
+    import pygame
+
+    from ouroboros.adapters.gl_backend.gl_renderer import GLRenderer
+
+    pygame.init()
+    ctx = moderngl.create_standalone_context()
+    r = GLRenderer()
+    r._montar(ctx, LARGURA, ALTURA)
+    tela = ctx.simple_framebuffer((LARGURA, ALTURA))
+
+    def quadro() -> None:
+        r.begin_frame()
+        r.draw_ui_rect(10, 10, 220, 40, (20, 20, 20, 200))
+        r.draw_text(16, 16, "PONTOS 123456", 20, (255, 255, 255, 255))
+        r.draw_ui_rect(LARGURA - 120, ALTURA - 40, 110, 30, (200, 40, 40, 255))
+        r._compor(tela, avancar=True)
+        ctx.finish()
+
+    def fim() -> None:
+        r._liberar_gl()
+        tela.release()
+        ctx.release()
+
+    return quadro, fim
+
+
 CENAS: List[Cena] = [
     # nome, descricao, montagem, aquecimento, medidas
     ("balas", "5 mil balas 2D opacas (draw_batch, pygame)", lambda: _cena_balas(255), 20, 200),
@@ -213,10 +247,35 @@ CENAS: List[Cena] = [
     ("ascii", "filtro ASCII na tela inteira, 960x540 (pygame)", _cena_ascii, 10, 150),
     ("capsula", "mil movimentos de capsula com relevo e 400 caixas", _cena_capsula, 5, 100),
     ("floresta", "floresta de ~88 mil triangulos, 960x540 (ModernGL sem janela)", _cena_floresta, 20, 300),
+    ("camada_2d", "fim de quadro do GLRenderer com HUD, camada 2D 960x540 (sem janela)", _cena_camada_2d, 20, 300),
 ]
 
 
 # ----------------------------------------------------------------------------- medicao
+
+def _sem_economia_de_energia() -> bool:
+    """No Windows, tira o processo do modo de eficiencia (EcoQoS): sem isso, o sistema pode
+    rodar o benchmark nos nucleos de economia, em frequencia baixa, e o numero sai ~5x pior
+    conforme a janela em foco. Devolve se conseguiu (fora do Windows, False sem fazer nada)."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+
+    class _Estado(ctypes.Structure):
+        _fields_ = [("Version", ctypes.c_ulong), ("ControlMask", ctypes.c_ulong), ("StateMask", ctypes.c_ulong)]
+
+    processo_power_throttling = 4  # PROCESS_INFORMATION_CLASS.ProcessPowerThrottling
+    velocidade = 1  # PROCESS_POWER_THROTTLING_EXECUTION_SPEED: controlar, e deixar desligado
+    try:
+        k32 = ctypes.windll.kernel32
+        k32.GetCurrentProcess.restype = ctypes.c_void_p
+        k32.SetProcessInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
+        estado = _Estado(1, velocidade, 0)
+        return bool(k32.SetProcessInformation(k32.GetCurrentProcess(), processo_power_throttling,
+                                              ctypes.byref(estado), ctypes.sizeof(estado)))
+    except (AttributeError, OSError):  # Windows antigo sem a chamada
+        return False
+
 
 def _medir(quadro: Quadro, aquecimento: int, medidas: int) -> Dict[str, float]:
     for _ in range(aquecimento):
@@ -305,6 +364,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--saida", type=Path, help="caminho do JSON (padrao: bench/<versao>-<sistema>.json)")
     args = ap.parse_args(argv)
 
+    _sem_economia_de_energia()
     escolhidas = {c.strip() for c in args.cenas.split(",")} if args.cenas else None
     nomes = {c[0] for c in CENAS}
     if escolhidas and escolhidas - nomes:

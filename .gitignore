@@ -22,6 +22,9 @@ htmlcov/
 .mypy_cache/
 .ruff_cache/
 
+# Referencia da API gerada (python tools/gerar_docs.py)
+docs/api/
+
 # OS / editor
 .DS_Store
 Thumbs.db

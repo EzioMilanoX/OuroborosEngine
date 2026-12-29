@@ -23,6 +23,10 @@ dev = [
     "pytest>=8.0",
     "import-linter>=2.0",
 ]
+# So para gerar a referencia da API (tools/gerar_docs.py); nenhum jogo precisa.
+docs = [
+    "pdoc>=14",
+]
 
 [build-system]
 requires = ["setuptools>=68", "wheel"]

@@ -8,6 +8,10 @@ entao ganhou mais tres vertical slices (Platformer, Turn-based Tactics, Card
 Game) provando capacidades genericas novas — colisao contra tiles,
 grid/pathfinding/turno, e um modelo de dados sem ECS.
 
+**Comecando?** O [guia "do zero ao primeiro jogo"](docs/guia.md) monta um jogo em seis arquivos,
+com teste sem janela. A referencia de cada classe e funcao sai das docstrings:
+`pip install -e ".[docs]"` e `python tools/gerar_docs.py` (gera `docs/api/index.html`).
+
 - **Roguelite** (`games/roguelite/`) — geracao procedural de masmorra
   (`DungeonGenerator`/`StrictRandom`, seed determinístico), inimigos que
   perseguem o jogador, arma inicial com cooldown, dano por colisao,
@@ -112,7 +116,7 @@ campos de `FiltroAscii`, ex.: `{"tamanho_fonte": 10, "area": [0, 0, 960, 500]}`)
 | — Replay (entradas por quadro, arquivo, dessincronizacao com hash por entidade/campo, corte e regravacao) | `bootstrap.replay` | usado pelo BulletHell e pelo Penumbra |
 | — Passo fixo opcional (acumulador com tetos, `alpha` para interpolar) | `bootstrap.game_loop` (`fixed_dt`, `FixedStep`) | pronto, sem jogo usando ainda |
 | — Texto digitado (acento, layout, colar; gravado no replay se pedido) e ceu em gradiente no 3D | `interfaces.input_provider` (`get_text_input`), `interfaces.renderer3d` (`definir_ceu`, `Ceu3D`) | prontos, sem jogo usando ainda |
-| — Ferramentas de jogo (registro de sessao, JSON que recarrega, conferir o pacote, painel de perfil) | `bootstrap.session_log`, `bootstrap.live_data`, `bootstrap.bundle_check`, `bootstrap.profile_overlay` | prontas, sem jogo usando ainda |
+| — Ferramentas de jogo (registro de sessao, JSON que recarrega, conferir o pacote, painel de perfil, painel de ajuste) | `bootstrap.session_log`, `bootstrap.live_data`, `bootstrap.bundle_check`, `bootstrap.profile_overlay`, `bootstrap.ajustes` | prontas, sem jogo usando ainda |
 | — Perfil por sistema | `core.profiler` + `World.enable_profiling` | pronto, sem jogo usando ainda |
 | — Determinismo vigiado (plugin de pytest) e "nao alocar" medido pelo `tracemalloc` (`assert_no_allocations`/`sem_alocar`) | `ouroboros.testing` | usados pelos testes da engine |
 
@@ -151,6 +155,7 @@ pytest tests/ -q                   # sem os testes marcados `lento`; `pytest -m 
 lint-imports --config tooling/import_linter_contracts.ini
 python tools/bench.py              # benchmark fixo; grava bench/<versao>-<sistema>.json
 python tools/gravar_replays.py     # regrava os replays de referencia das demos (mudanca de proposito)
+python tools/gerar_docs.py         # referencia da API (pdoc, extra [docs]) em docs/api/
 ```
 
 Um jogo fixa a engine por tag, sempre do mesmo jeito:

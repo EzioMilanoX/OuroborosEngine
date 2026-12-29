@@ -1,0 +1,89 @@
+{
+ "titulo": "Uma engine que os oito jogos usam do mesmo jeito",
+ "introducao": "As ideias para a OuroborosEngine nas quatro frentes: correção e determinismo, desempenho, ferramentas para fazer jogo e o que os jogos pediram. Juntam o brainstorm do Claude, os pedidos de engine dos planos dos lotes 2 e 3 e uma resposta do Gemini (2026-12-15); onde discordamos está no plano.md. Os pedidos se repetem: passo fixo, cortar o replay e hash por entidade (Penumbra e BulletHell), registro de sessão (quatro jogos), captura para trailer (três). E a base está espalhada: cada jogo fixa a engine de um jeito, a librosa é obrigatória para os oito e ninguém mede se uma versão ficou mais lenta. A fase 1 arruma a base e mede; depois vêm os pedidos, com o jogo que pediu como teste. Cada ponto é uma ideia: quanto mais alto, maior o efeito; quanto mais à esquerda, mais barata.",
+ "frentes": [
+  {
+   "id": "c",
+   "nome": "Correção e determinismo"
+  },
+  {
+   "id": "d",
+   "nome": "Desempenho"
+  },
+  {
+   "id": "f",
+   "nome": "Ferramentas para fazer jogo"
+  },
+  {
+   "id": "j",
+   "nome": "O que os jogos pediram"
+  }
+ ],
+ "area": {
+  "nome": "Área",
+  "valores": [
+   {
+    "id": "N",
+    "nome": "Núcleo"
+   },
+   {
+    "id": "R",
+    "nome": "Render e áudio"
+   },
+   {
+    "id": "T",
+    "nome": "Ferramentas"
+   }
+  ]
+ },
+ "fases": [
+  {
+   "rotulo": "Fase 1",
+   "nome": "A base de todos",
+   "descricao": "Fecha com os oito jogos fixados na mesma tag pelo mesmo jeito, o `testar_jogos.ps1` mostrando a versão de cada um, a librosa fora da instalação de quem não usa ritmo, o primeiro benchmark gravado e a decisão sobre os módulos sem jogo.",
+   "tipo": "fase"
+  },
+  {
+   "rotulo": "Fase 2",
+   "nome": "O replay e o tempo",
+   "descricao": "Fecha quando o Penumbra apaga os três contornos (tick fixo próprio, fatias de replay, comparação da Lumen) e um teste acusa relógio ou sorteio global dentro de um sistema.",
+   "tipo": "fase"
+  },
+  {
+   "rotulo": "Fase 3",
+   "nome": "O resto dos pedidos",
+   "descricao": "Fecha com a v0.6.0: volume por categoria, registro de sessão, texto digitado, JSON que recarrega, som abafado e céu no 3D, cada um usado por pelo menos um jogo.",
+   "tipo": "fase"
+  },
+  {
+   "rotulo": "Fase 4",
+   "nome": "Proteger os jogos",
+   "descricao": "Fecha com o CI da engine em Linux e Windows tocando replays de referência e rodando os testes dos jogos públicos a cada PR.",
+   "tipo": "fase"
+  },
+  {
+   "rotulo": "Fase 5",
+   "nome": "Ferramentas para fazer jogo",
+   "descricao": "Fecha quando um trailer sai gravado de um replay, o perfil por sistema aparece numa tecla e um jogo novo começa do modelo com o guia.",
+   "tipo": "fase"
+  },
+  {
+   "rotulo": "Fase 6",
+   "nome": "Experimentos",
+   "descricao": "Medir antes: benchmark e testes de todos os jogos.",
+   "tipo": "fase"
+  },
+  {
+   "rotulo": "Backlog",
+   "nome": "Fora do escopo agora",
+   "descricao": "Ficam guardadas.",
+   "tipo": "backlog"
+  },
+  {
+   "rotulo": "Descartadas",
+   "nome": "Trocadas por algo melhor",
+   "descricao": "Ficam aqui para não voltarem sem motivo.",
+   "tipo": "descartada"
+  }
+ ]
+}

@@ -111,11 +111,12 @@ _QUAD_FRAG = """
 #version 330
 uniform sampler2D u_tex; uniform vec2 u_res; uniform float u_grao; uniform float u_vinheta;
 uniform float u_semente; uniform float u_vhs; uniform float u_tempo; uniform float u_espelhar;
+uniform float u_inverter_y;  // 1: a textura veio de cima para baixo (a camada 2D direto da memoria do pygame)
 in vec2 v_uv; out vec4 f_cor;
 float ruido(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + u_semente) * 43758.5453); }
 float ruido1(float y) { return fract(sin(y * 91.3458 + u_semente) * 47453.5453); }
 void main() {
-    vec2 uv = vec2(mix(v_uv.x, 1.0 - v_uv.x, u_espelhar), v_uv.y);
+    vec2 uv = vec2(mix(v_uv.x, 1.0 - v_uv.x, u_espelhar), mix(v_uv.y, 1.0 - v_uv.y, u_inverter_y));
     float faixa = 0.0;
     if (u_vhs > 0.0) {  // a fita: linhas que tremem, blocos que escorregam e a faixa de tracking subindo
         float linha = floor(uv.y * u_res.y);
@@ -490,12 +491,15 @@ class ModernGLRenderer3D(IRenderer3D):
         self._rec_vao.render(moderngl.TRIANGLES)
 
     # ------------------------------------------------------------ saida
-    def compor(self, destino: "moderngl.Framebuffer") -> None:
-        """Amplia o quadro 3D para `destino` (a tela), com grao, vinheta e fita VHS."""
+    def compor(self, destino: "moderngl.Framebuffer", avancar: bool = True) -> None:
+        """Amplia o quadro 3D para `destino` (a tela), com grao, vinheta e fita VHS.
+        `avancar=False` repete o ultimo quadro com a mesma semente do grao e o mesmo tempo da
+        fita (para capturar o que acabou de ir para a tela, `GLRenderer.ler_quadro`)."""
         destino.use()
         self._ctx.disable(moderngl.DEPTH_TEST)
         self._ctx.disable(moderngl.BLEND)
-        self._quadro += 1
+        if avancar:
+            self._quadro += 1
         q = self._quad_prog
         q["u_res"].value = tuple(float(x) for x in self._res_fbo)
         q["u_grao"].value = self._estilo.grao
@@ -503,13 +507,15 @@ class ModernGLRenderer3D(IRenderer3D):
         q["u_semente"].value = float(self._quadro % 997)
         q["u_vhs"].value = self._estilo.vhs
         q["u_espelhar"].value = 1.0 if self._estilo.espelhar else 0.0
+        q["u_inverter_y"].value = 0.0
         q["u_tempo"].value = self._quadro / 60.0
         self._cor.use(0)
         self._quad.render(moderngl.TRIANGLES)
         self.desenhou = False
 
-    def compor_textura(self, textura: "moderngl.Texture") -> None:
-        """Desenha uma textura RGBA por cima de tudo (a UI 2D), com transparencia."""
+    def compor_textura(self, textura: "moderngl.Texture", inverter_y: bool = False) -> None:
+        """Desenha uma textura RGBA por cima de tudo (a UI 2D), com transparencia.
+        `inverter_y`: a textura foi escrita de cima para baixo (linha 0 = topo da tela)."""
         self._ctx.disable(moderngl.DEPTH_TEST)
         self._ctx.enable(moderngl.BLEND)
         self._ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
@@ -518,6 +524,7 @@ class ModernGLRenderer3D(IRenderer3D):
         q["u_vinheta"].value = 0.0
         q["u_vhs"].value = 0.0
         q["u_espelhar"].value = 0.0
+        q["u_inverter_y"].value = 1.0 if inverter_y else 0.0
         textura.use(0)
         self._quad.render(moderngl.TRIANGLES)
         self._ctx.disable(moderngl.BLEND)

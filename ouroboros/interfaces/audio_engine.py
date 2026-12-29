@@ -95,11 +95,23 @@ class IAudioEngine(ABC):
         """Dispara um efeito sonoro curto identificado por `sound_id`, sem afetar `get_clock()`."""
         ...
 
-    def play_spatial(self, sound_id: str, volume: float = 1.0, pan: float = 0.0) -> None:
+    def play_spatial(self, sound_id: str, volume: float = 1.0, pan: float = 0.0, abafar: float = 0.0) -> None:
         """Como `play_one_shot`, com o som vindo de um lado: `pan` -1 (todo na esquerda) a
         1 (todo na direita) -- a pista de onde algo esta, sem precisar ver (ROADMAP M21).
-        Default: ignora o `pan`."""
+        `abafar` 0 (limpo) a 1 (atras da parede, debaixo d'agua): o som perde o agudo.
+
+        O abafado e o atraso entre as orelhas so valem para som passado antes por
+        `preparar_espacial` (as variantes saem prontas do carregamento; tocar nao calcula
+        nada). Som nao preparado toca so com o `pan` de volume. Default: ignora `pan` e
+        `abafar`."""
         self.play_one_shot(sound_id, volume)
+
+    def preparar_espacial(self, sound_id: str) -> None:
+        """Calcula, fora do loop de jogo, as variantes de `sound_id` (ja carregado por
+        `load_sound`/`register_tone`) que `play_spatial` usa: os niveis de abafado e o atraso
+        entre as orelhas. Custa memoria (varias copias do som): chame so para os sons que
+        vem de um lugar do mundo. O banco JSON chama com `"spatial": true`. Recarregar o
+        som refaz as variantes. Default: no-op."""
 
     @abstractmethod
     def get_clock(self) -> IAudioClock:

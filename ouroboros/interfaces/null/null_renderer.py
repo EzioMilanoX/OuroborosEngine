@@ -5,7 +5,7 @@
 """Implementacao nula de IRenderer, para testes headless e para o pipeline offline do Pilar 4."""
 from __future__ import annotations
 
-from typing import Tuple
+from typing import Optional, Tuple
 
 import numpy as np
 
@@ -31,6 +31,7 @@ class NullRenderer(IRenderer):
         self._loaded_fonts = {}
         self._is_fullscreen = False
         self.camera_offset = (0.0, 0.0)
+        self.ler_quadro_calls = 0
 
     def initialize(self, width: int, height: int, title: str) -> None:
         self._width = width
@@ -84,6 +85,20 @@ class NullRenderer(IRenderer):
 
     def end_frame(self) -> None:
         self.end_frame_count += 1
+
+    def ler_quadro(self, destino: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
+        """Um quadro preto do tamanho de `initialize` (nada e desenhado de verdade); None antes
+        de `initialize`. Serve para testar a gravacao de quadros sem janela."""
+        self.ler_quadro_calls += 1
+        w, h = self._width, self._height
+        if w <= 0 or h <= 0:
+            return None
+        if destino is None:
+            return np.zeros((h, w, 3), np.uint8)
+        if destino.shape != (h, w, 3) or destino.dtype != np.uint8:
+            raise ValueError(f"ler_quadro: destino deve ser ({h}, {w}, 3) uint8, nao {destino.shape} {destino.dtype}")
+        destino.fill(0)
+        return destino
 
     def get_viewport_size(self) -> Tuple[int, int]:
         return (self._width, self._height)
